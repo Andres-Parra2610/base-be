@@ -358,24 +358,71 @@ EOL
 # 11. Module Definition
 cat > "$BASE_DIR/$MODULE_NAME.module.ts" <<EOL
 import { Module } from '@nestjs/common';
-import { ${PASCAL_CASE}Repository } from './infrastucture/persistence/respositories/$MODULE_NAME.repository';
 import { ${PASCAL_CASE}Controller } from './infrastucture/http/$MODULE_NAME.controller';
 import { ${CAMEL_CASE}UseCaseProviders } from './providers/$MODULE_NAME-usecase.providers';
-import { DatabaseModule } from '@/src/shared/infrastructure/persistent/typeorm/database.module';
 
 @Module({
-  imports: [DatabaseModule],
-  providers: [
-    {
-      provide: '${PASCAL_CASE}Repository',
-      useClass: ${PASCAL_CASE}Repository,
-    },
-    ...${CAMEL_CASE}UseCaseProviders,
-  ],
+  providers: [...${CAMEL_CASE}UseCaseProviders],
   controllers: [${PASCAL_CASE}Controller],
   exports: [...${CAMEL_CASE}UseCaseProviders],
 })
 export class ${PASCAL_CASE}Module {}
 EOL
 
+# ==========================================
+# AUTO-UPDATE REPOSITORIES MODULE
+# ==========================================
+REPO_MODULE_FILE="src/shared/infrastructure/repositories/repositories.module.ts"
+
+if [ -f "$REPO_MODULE_FILE" ]; then
+cat << 'EOF' > update-repo-module.js
+const fs = require('fs');
+const file = process.argv[2];
+const pascalCase = process.argv[3];
+const moduleName = process.argv[4];
+
+let content = fs.readFileSync(file, 'utf8');
+
+// 1. Add import after the last import
+const importStatement = `import { ${pascalCase}Repository } from '@/src/modules/${moduleName}/infrastucture/persistence/respositories/${moduleName}.repository';\n`;
+const lastImportIndex = content.lastIndexOf('import ');
+if (lastImportIndex !== -1) {
+  const lineEnd = content.indexOf('\n', lastImportIndex);
+  content = content.slice(0, lineEnd + 1) + importStatement + content.slice(lineEnd + 1);
+} else {
+  content = importStatement + content;
+}
+
+// 2. Add to providers
+const providerMatch = content.match(/providers:\s*\[([\s\S]*?)\]/);
+if (providerMatch) {
+  let innerProviders = providerMatch[1];
+  const newProvider = `\n    {\n      provide: '${pascalCase}Repository',\n      useClass: ${pascalCase}Repository,\n    },`;
+  // Trim end to safely insert without messing up closing bracket
+  innerProviders = innerProviders.replace(/\s+$/, '');
+  content = content.replace(providerMatch[0], `providers: [${innerProviders}${newProvider}\n  ]`);
+}
+
+// 3. Add to exports
+const exportMatch = content.match(/exports:\s*\[([\s\S]*?)\]/);
+if (exportMatch) {
+  let innerExports = exportMatch[1].trim();
+  if (innerExports.endsWith(',')) innerExports = innerExports.slice(0, -1);
+  const newExport = innerExports ? `${innerExports}, '${pascalCase}Repository'` : `'${pascalCase}Repository'`;
+  content = content.replace(exportMatch[0], `exports: [${newExport}]`);
+}
+
+fs.writeFileSync(file, content);
+EOF
+
+node update-repo-module.js "$REPO_MODULE_FILE" "$PASCAL_CASE" "$MODULE_NAME"
+rm update-repo-module.js
+echo "Successfully registered ${PASCAL_CASE}Repository in RepositoriesModule."
+else
+echo "Warning: $REPO_MODULE_FILE not found. Could not auto-register repository."
+fi
+
+npx prettier --write "$REPO_MODULE_FILE" > /dev/null 2>&1 || true
+
 echo "Module $MODULE_NAME generated successfully at $BASE_DIR"
+
