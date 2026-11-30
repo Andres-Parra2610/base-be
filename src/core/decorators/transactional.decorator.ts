@@ -1,22 +1,16 @@
 import { SetMetadata } from '@nestjs/common';
-import { IsolationLevel } from 'typeorm/driver/types/IsolationLevel';
+import { TransactionalOptions } from './transactional-options.type';
 
-// Key to identify transactional methods
 export const TRANSACTIONAL_KEY = Symbol('TRANSACTIONAL_METHOD');
-/**
- * Marks a method as transactional.
- * Optionally accepts:
- * - propagation: whether to reuse existing transaction (default: true)
- * - isolationLevel: TypeORM IsolationLevel (default: 'READ COMMITTED')
- */
 
-export function Transactional(propagation?: boolean, isolationLevel?: IsolationLevel) {
-  return (target: object, propertyKey: string | symbol, descriptor: PropertyDescriptor) => {
-    SetMetadata(TRANSACTIONAL_KEY, { isolationLevel, propagation })(
-      target,
-      propertyKey,
-      descriptor,
-    );
-    return descriptor;
-  };
+/**
+ * Runs the method inside a database transaction (commit on success, rollback on throw).
+ * Works on methods of singleton providers (e.g. use cases); TransactionalExecutor wraps them on bootstrap.
+ *
+ * @example
+ * @Transactional()
+ * @Transactional({ propagation: 'REQUIRES_NEW', isolationLevel: 'SERIALIZABLE' })
+ */
+export function Transactional(options: TransactionalOptions = {}): MethodDecorator {
+  return SetMetadata(TRANSACTIONAL_KEY, options);
 }

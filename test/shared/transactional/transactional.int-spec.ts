@@ -1,0 +1,115 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
+import { Transactional } from '@/src/core/decorators/transactional.decorator';
+import { DatabaseModule } from '@/src/shared/infrastructure/persistent/typeorm/database.module';
+import { RepositoriesModule } from '@/src/shared/infrastructure/repositories/repositories.module';
+import { TypeOrmTransactionModule } from '@/src/shared/infrastructure/transactional/typeorm/typeorm-transaction.module';
+import { IUserRepository } from '@/src/modules/user/domain/ports/user-repository.port';
+import { UserModel } from '@/src/modules/user/domain/models/user.model';
+import { generateUuidV4 } from '@/src/utils/uuid/generate-uuid';
+import { TestIntegrationUtils } from '../../utils/test-integration.utils';
+
+const buildUser = (fullName: string) =>
+  new UserModel({
+    id: generateUuidV4(),
+    fullName,
+    email: `${generateUuidV4()}@test.com`,
+    password: 'hashed-password',
+  });
+
+// Plays the role of a use case doing several writes
+@Injectable()
+class UserWritesService {
+  constructor(@Inject('UserRepository') private readonly userRepository: IUserRepository) {}
+
+  @Transactional()
+  async createAndFail(user: UserModel) {
+    await this.userRepository.create(user);
+    throw new Error('fails after writing');
+  }
+
+  @Transactional()
+  async create(user: UserModel) {
+    return this.userRepository.create(user);
+  }
+
+  @Transactional({ propagation: 'REQUIRES_NEW' })
+  async createIndependently(user: UserModel) {
+    return this.userRepository.create(user);
+  }
+
+  @Transactional()
+  async createBothThenFail(
+    outerUser: UserModel,
+    innerUser: UserModel,
+    innerIsIndependent: boolean,
+  ) {
+    await this.userRepository.create(outerUser);
+    // Goes through the instance so the inner call is also wrapped
+    await (innerIsIndependent ? this.createIndependently(innerUser) : this.create(innerUser));
+    throw new Error('outer fails after both writes');
+  }
+}
+
+describe('@Transactional (integration)', () => {
+  let moduleRef: TestingModule;
+  let dataSource: DataSource;
+  let service: UserWritesService;
+  let userRepository: IUserRepository;
+
+  beforeAll(async () => {
+    moduleRef = await Test.createTestingModule({
+      imports: [DatabaseModule, TypeOrmTransactionModule, RepositoriesModule],
+      providers: [UserWritesService],
+    }).compile();
+    await moduleRef.init(); // wraps @Transactional methods
+
+    dataSource = moduleRef.get<DataSource>('DATA_SOURCE');
+    service = moduleRef.get(UserWritesService);
+    userRepository = moduleRef.get<IUserRepository>('UserRepository');
+  });
+
+  beforeEach(() => TestIntegrationUtils.clearDatabase(dataSource));
+
+  afterAll(async () => {
+    await dataSource.destroy();
+    await moduleRef.close();
+  });
+
+  it('commits the writes when the method succeeds', async () => {
+    const user = buildUser('Committed User');
+
+    await service.create(user);
+
+    expect(await userRepository.findById(user.id)).not.toBeNull();
+  });
+
+  it('rolls back the writes when the method throws', async () => {
+    const user = buildUser('Rolled Back User');
+
+    await expect(service.createAndFail(user)).rejects.toThrow('fails after writing');
+
+    expect(await userRepository.findById(user.id)).toBeNull();
+  });
+
+  it('REQUIRED: a nested call joins the outer transaction and is rolled back with it', async () => {
+    const outerUser = buildUser('Outer User');
+    const innerUser = buildUser('Inner User');
+
+    await expect(service.createBothThenFail(outerUser, innerUser, false)).rejects.toThrow();
+
+    expect(await userRepository.findById(outerUser.id)).toBeNull();
+    expect(await userRepository.findById(innerUser.id)).toBeNull();
+  });
+
+  it('REQUIRES_NEW: a nested call commits on its own even if the outer one fails', async () => {
+    const outerUser = buildUser('Outer User');
+    const innerUser = buildUser('Independent User');
+
+    await expect(service.createBothThenFail(outerUser, innerUser, true)).rejects.toThrow();
+
+    expect(await userRepository.findById(outerUser.id)).toBeNull();
+    expect(await userRepository.findById(innerUser.id)).not.toBeNull();
+  });
+});

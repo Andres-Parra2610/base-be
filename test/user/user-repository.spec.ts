@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { Repository, SelectQueryBuilder, DataSource } from 'typeorm';
+import { Repository, SelectQueryBuilder } from 'typeorm';
+import { DbTransactionContext } from '../../src/shared/infrastructure/transactional/typeorm/transaction-context';
 import { UserRepository } from '../../src/modules/user/infrastucture/persistence/respositories/user.repository';
 import { UserEntity } from '../../src/modules/user/infrastucture/persistence/entities/user.entity';
 import { FilterOperator, QueryDto } from '../../src/utils/dto/pagination.dto';
@@ -36,7 +37,6 @@ describe('UserRepository', () => {
   let repository: UserRepository;
   let queryBuilder: SelectQueryBuilder<UserEntity>;
   let typeOrmRepository: Repository<UserEntity>;
-  let dataSource: DataSource;
 
   beforeEach(async () => {
     // Mock QueryBuilder
@@ -62,17 +62,16 @@ describe('UserRepository', () => {
       providers: [
         UserRepository,
         {
-          provide: 'DATA_SOURCE',
+          provide: DbTransactionContext,
           useValue: {
-            getRepository: jest.fn().mockReturnValue(mockRepo),
+            getEntityManager: () => ({ getRepository: () => mockRepo }),
           },
         },
       ],
     }).compile();
 
     repository = module.get<UserRepository>(UserRepository);
-    dataSource = module.get<DataSource>('DATA_SOURCE');
-    typeOrmRepository = dataSource.getRepository(UserEntity);
+    typeOrmRepository = mockRepo as unknown as Repository<UserEntity>;
   });
 
   it('should be defined', () => {

@@ -1,5 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { DataSource, Repository } from 'typeorm';
+import { Injectable } from '@nestjs/common';
+import { Repository } from 'typeorm';
 import { UserEntity } from '../entities/user.entity';
 import {
   IFindUserByEmailOptions,
@@ -11,15 +11,15 @@ import { HandleDbErrors } from '@/src/core/decorators/errors/db-errors.decortato
 import { TypeOrmQueryHelper } from '@/src/shared/infrastructure/persistent/typeorm/filter/typeorm-query-filter';
 import { QueryDto } from '@/src/utils/dto/pagination.dto';
 import { PaginationResponse } from '@/src/shared/infrastructure/types/pagination.type';
+import { DbTransactionContext } from '@/src/shared/infrastructure/transactional/typeorm/transaction-context';
 
 @Injectable()
 export class UserRepository implements IUserRepository {
-  private readonly repository: Repository<UserEntity>;
-  constructor(
-    @Inject('DATA_SOURCE')
-    private readonly dataSource: DataSource,
-  ) {
-    this.repository = this.dataSource.getRepository(UserEntity);
+  constructor(private readonly transactionContext: DbTransactionContext) {}
+
+  // Resolved per call so queries join the active @Transactional transaction, if any
+  private get repository(): Repository<UserEntity> {
+    return this.transactionContext.getEntityManager().getRepository(UserEntity);
   }
 
   @HandleDbErrors()

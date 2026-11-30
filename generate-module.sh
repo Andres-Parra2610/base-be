@@ -232,7 +232,6 @@ import { ${PASCAL_CASE}Model } from '../../../domain/models/$MODULE_NAME.model';
 import { ${PASCAL_CASE}Entity } from '../entities/$MODULE_NAME.entity';
 import { PaginationResponse } from '@/src/shared/infrastructure/types/pagination.type';
 import { QueryDto } from '@/src/utils/dto/pagination.dto';
-import { DbTransactionContext } from '@/src/shared/infrastructure/persistent/typeorm/db-transaction-context';
 
 @Injectable()
 export class ${PASCAL_CASE}Repository implements I${PASCAL_CASE}Repository {

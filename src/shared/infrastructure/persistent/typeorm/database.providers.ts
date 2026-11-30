@@ -1,4 +1,4 @@
-import { env } from 'src/config/env';
+import { env } from '@/src/config/env';
 import { DataSource } from 'typeorm';
 import { join } from 'path';
 import { NODE_ENV } from '@/src/shared/types/node_env.type';
