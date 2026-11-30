@@ -12,13 +12,13 @@ export function IsUniquePropertyInObject<T>(
       options: validationOptions,
       constraints: [property],
       validator: {
-        validate(value: any, args: ValidationArguments) {
-          const [relatedPropertyName] = args.constraints;
-          const relatedValue = (args.object as any)[relatedPropertyName];
+        validate(value: unknown, args: ValidationArguments) {
+          const relatedPropertyName = args.constraints[0] as string;
+          const relatedValue = (args.object as Record<string, unknown>)[relatedPropertyName];
           return value !== relatedValue; // Retorna true si los valores son diferentes
         },
         defaultMessage(args: ValidationArguments) {
-          const [relatedPropertyName] = args.constraints;
+          const relatedPropertyName = args.constraints[0] as string;
           return `${args.property} must be diferent ${relatedPropertyName}`;
         },
       },

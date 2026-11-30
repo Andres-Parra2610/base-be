@@ -3,7 +3,6 @@ import { Repository, SelectQueryBuilder, DataSource } from 'typeorm';
 import { UserRepository } from '../../src/modules/user/infrastucture/persistence/respositories/user.repository';
 import { UserEntity } from '../../src/modules/user/infrastucture/persistence/entities/user.entity';
 import { FilterOperator, QueryDto } from '../../src/utils/dto/pagination.dto';
-import { UserMapper } from '../../src/modules/user/infrastucture/persistence/mappers/user.mapper';
 
 // Mock Data matching the user's provided JSON
 const mockUsersData = [
@@ -47,7 +46,7 @@ describe('UserRepository', () => {
       orderBy: jest.fn().mockReturnThis(),
       skip: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
-      getManyAndCount: jest.fn().mockResolvedValue([mockUsersData as any, 3]),
+      getManyAndCount: jest.fn().mockResolvedValue([mockUsersData, 3]),
     } as unknown as SelectQueryBuilder<UserEntity>;
 
     // Mock Repository
@@ -88,7 +87,7 @@ describe('UserRepository', () => {
       expect(typeOrmRepository.createQueryBuilder).toHaveBeenCalledWith('user');
       expect(queryBuilder.getManyAndCount).toHaveBeenCalled();
       expect(result).toEqual({
-        data: expect.any(Array),
+        data: expect.any(Array) as unknown,
         total: 3,
         page: undefined,
         limit: undefined,
@@ -126,37 +125,11 @@ describe('UserRepository', () => {
       });
 
       it('should apply GT filter', async () => {
+        // Uses 'fullName' because the repository only allows filtering by fullName and email
         const queryDto: QueryDto = {
-          filters: [{ field: 'createdAt', operator: FilterOperator.GT, value: '2024-01-01' }],
-        };
-        // NOTE: In repository `allowedFilters` only includes 'fullName' and 'email' for safety.
-        // We probably should Mock the allowedFilters inside the repository or update the test to use allowed fields.
-        // HOWEVER, the real implementation has allowedFilters hardcoded in the method.
-        // We must check what the repository actually allows. The current repo implementation has:
-        // const allowedFilters = ['fullName', 'email'];
-        // So 'createdAt' filter will technically be IGNORED by the repository logic unless we change it.
-        // Let's test with an allowed field effectively, or assume logic handles ignores.
-
-        // Wait, the repo code is:
-        // const allowedFilters = ['fullName', 'email'];
-        // const allowedSort = ['createdAt', 'fullName'];
-
-        // So strict filtering test on 'createdAt' would FAIL to call andWhere if we strictly follow the code I just saw.
-        // Let's use 'email' for GT just to test the operator logic OR acknowledge the repository limit.
-        // Actually, for unit testing the QueryHelper logic specifically, usually we'd test the Helper in isolation.
-        // But the user asked to test "findAll del repository" acting as a deep test for QueryHelper.
-
-        // Let's stick to allowed fields for the integration test to pass, or acknowledge the filtering.
-        // Since 'createdAt' is NOT in allowedFilters in the current recent edit, it WON'T apply.
-        // TO make this test useful for QueryHelper logic (which supports all operators),
-        // I might need to test 'email' with GT/LT etc even if semantically weird, just to verify SQL generation.
-
-        // Let's use 'fullName' for these operators to ensure they are generated.
-
-        const queryDtoAllowed: QueryDto = {
           filters: [{ field: 'fullName', operator: FilterOperator.GT, value: 'A' }],
         };
-        await repository.findAll(queryDtoAllowed);
+        await repository.findAll(queryDto);
         expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName > :param_0', {
           param_0: 'A',
         });

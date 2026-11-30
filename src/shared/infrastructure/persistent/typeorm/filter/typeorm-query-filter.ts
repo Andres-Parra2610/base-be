@@ -1,5 +1,5 @@
 import { FilterOperator, QueryDto } from '@/src/utils/dto/pagination.dto';
-import { ObjectLiteral, SelectQueryBuilder, Brackets } from 'typeorm';
+import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 export class TypeOrmQueryHelper {
   static applyRequest<T extends ObjectLiteral>(
@@ -29,7 +29,7 @@ export class TypeOrmQueryHelper {
 
           case FilterOperator.LIKE:
             queryBuilder.andWhere(`${fieldPath} ILIKE :${paramName}`, {
-              [paramName]: `%${filter.value}%`,
+              [paramName]: `%${String(filter.value)}%`,
             });
             break;
 

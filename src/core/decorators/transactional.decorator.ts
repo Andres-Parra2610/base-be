@@ -11,7 +11,7 @@ export const TRANSACTIONAL_KEY = Symbol('TRANSACTIONAL_METHOD');
  */
 
 export function Transactional(propagation?: boolean, isolationLevel?: IsolationLevel) {
-  return (target: any, propertyKey: string | symbol, descriptor: PropertyDescriptor) => {
+  return (target: object, propertyKey: string | symbol, descriptor: PropertyDescriptor) => {
     SetMetadata(TRANSACTIONAL_KEY, { isolationLevel, propagation })(
       target,
       propertyKey,

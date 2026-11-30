@@ -14,7 +14,7 @@ import { setupDocs } from './core/docs/setup-docs';
 
 async function bootstrap() {
   try {
-    const metadata = require('./metadata');
+    const metadata = await import('./metadata');
     await SwaggerModule.loadPluginMetadata(metadata.default);
   } catch (e) {
     new Logger('Bootstrap').warn(`Swagger plugin metadata not loaded: ${(e as Error).message}`);
@@ -24,7 +24,9 @@ async function bootstrap() {
     AppModule,
     new FastifyAdapter({
       logger: true,
-      querystringParser: (str) => qs.parse(str),
+      routerOptions: {
+        querystringParser: (queryString) => qs.parse(queryString),
+      },
     }),
     {
       cors: {
@@ -41,7 +43,7 @@ async function bootstrap() {
   // Must run before helmet: its CSP would block the docs UI assets
   setupDocs(app);
 
-  await app.register(fastifyCookie as any, {
+  await app.register(fastifyCookie, {
     secret: env.JWT_SECRET,
   });
 

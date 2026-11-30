@@ -5,8 +5,8 @@ import {
   UniqueConstraintError,
 } from '@/src/utils/errors/database.error';
 import { QueryFailedError } from 'typeorm';
-import { PostgresErrorCode } from '../../postgress/postgress-errors';
-import { CONSTRAINT_MESSAGES } from '../../postgress/postgress-constrains';
+import { PostgresErrorCode } from '../../postgres/postgres-errors';
+import { CONSTRAINT_MESSAGES } from '../../postgres/postgres-constrains';
 
 export class TypeOrmErrorMapper {
   static map(error: unknown): never {
@@ -41,7 +41,7 @@ export class TypeOrmErrorMapper {
 
       default:
         console.error(`[TypeOrmErrorMapper] Código SQL no manejado: ${code}`);
-        throw new DatabaseError('Error de base de datos no manejado', false, error as any);
+        throw new DatabaseError('Error de base de datos no manejado', false, error);
     }
   }
 }

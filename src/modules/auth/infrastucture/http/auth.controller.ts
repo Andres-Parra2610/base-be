@@ -2,7 +2,7 @@ import '@fastify/cookie';
 import { Body, Controller, Post, Headers as HeadersDec, Res, Req } from '@nestjs/common';
 import { LoginAuthDto } from './dto/create-auth.dto';
 import { LoginUseCase } from '../../application/use-cases/login.usecase';
-import { FastifyReply } from 'fastify';
+import { FastifyReply, FastifyRequest } from 'fastify';
 import { env } from '@/src/config/env';
 
 import { RefreshTokenUseCase } from '../../application/use-cases/refresh-token.usecase';
@@ -25,13 +25,13 @@ export class AuthController {
     const result = await this.loginUseCase.execute(dto);
 
     if (device === 'web') {
-      (res as any).setCookie('access_token', result.token, {
+      res.setCookie('access_token', result.token, {
         httpOnly: true,
         path: '/',
         signed: true,
         secure: env.NODE_ENV === 'production',
       });
-      (res as any).setCookie('refresh_token', result.refreshToken, {
+      res.setCookie('refresh_token', result.refreshToken, {
         httpOnly: true,
         path: '/',
         signed: true,
@@ -49,9 +49,9 @@ export class AuthController {
     @HeadersDec('x-device') device: string,
     @Res({ passthrough: true }) res: FastifyReply,
     @Body() body: { refreshToken: string },
-    @Req() req: any,
+    @Req() req: FastifyRequest,
   ) {
-    let refreshToken = body?.refreshToken;
+    let refreshToken: string | undefined = body?.refreshToken;
 
     if (device === 'web') {
       refreshToken = req.cookies['refresh_token'];
@@ -64,13 +64,13 @@ export class AuthController {
     const result = await this.refreshTokenUseCase.execute(refreshToken);
 
     if (device === 'web') {
-      (res as any).setCookie('access_token', result.token, {
+      res.setCookie('access_token', result.token, {
         httpOnly: true,
         path: '/',
         signed: true,
         secure: env.NODE_ENV === 'production',
       });
-      (res as any).setCookie('refresh_token', result.refreshToken, {
+      res.setCookie('refresh_token', result.refreshToken, {
         httpOnly: true,
         path: '/',
         signed: true,

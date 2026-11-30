@@ -20,7 +20,7 @@ export const query = ({ page = 1, limit = Constants.PER_PAGE }: PaginationQueryP
 /**
  * Devuelve un objeto paginado con metadata
  */
-export const get = <T = any>(data: T[], page = 1, perPage = Constants.PER_PAGE, total = 0) => ({
+export const get = <T = unknown>(data: T[], page = 1, perPage = Constants.PER_PAGE, total = 0) => ({
   data,
   page,
   perPage,
@@ -31,7 +31,7 @@ export const get = <T = any>(data: T[], page = 1, perPage = Constants.PER_PAGE, 
 /**
  * Aplica paginación a un array ya cargado
  */
-export const getCustom = <T = any>(
+export const getCustom = <T = unknown>(
   data: T[],
   page = 1,
   perPage = Constants.PER_PAGE,

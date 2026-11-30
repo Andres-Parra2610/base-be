@@ -2,5 +2,5 @@ export class SelectOptionDto {
   value: string;
   label: string;
   image?: string;
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 }

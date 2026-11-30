@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm';
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { APP_MODULES } from '@/src/modules';
 
 export class TestIntegrationUtils {

@@ -25,8 +25,8 @@ export class TransactionalExecutor implements OnApplicationBootstrap {
     const providers = this.discovery.getProviders().filter((p) => p.instance);
 
     for (const wrapper of providers) {
-      const instance = wrapper.instance;
-      const prototype = Object.getPrototypeOf(instance);
+      const instance = wrapper.instance as Record<string, unknown>;
+      const prototype = Object.getPrototypeOf(instance) as object | null;
       if (!prototype) continue;
 
       // Get all method names from the prototype
@@ -43,15 +43,14 @@ export class TransactionalExecutor implements OnApplicationBootstrap {
         if (!metadata) continue;
 
         // Wrap the original method inside executeInTransaction
-        instance[methodName] = async (...args: unknown[]) => {
+        instance[methodName] = (...args: unknown[]) => {
           return this.transactionService.executeInTransaction(
             {
               propagation: metadata.propagation ?? true,
               isolationLevel: metadata.isolationLevel ?? 'READ COMMITTED',
             },
-            async () => {
-              return originalMethod.apply(instance, args);
-            },
+            // Promise.resolve keeps it working if the wrapped method is not async
+            () => Promise.resolve(originalMethod.apply(instance, args) as unknown),
           );
         };
       }

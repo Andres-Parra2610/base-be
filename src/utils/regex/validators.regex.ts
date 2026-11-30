@@ -51,7 +51,7 @@ export const fullNameRegex =
  *
  * @example 'https://www.example.com/path?query=1'
  */
-export const urlRegex = /^(https?:\/\/)?([\da-z\.-]+)\.([a-z\.]{2,6})([\/\w \.-]*)*\/?(\?.*)?$/;
+export const urlRegex = /^(https?:\/\/)?([\da-z.-]+)\.([a-z.]{2,6})([/\w .-]*)*\/?(\?.*)?$/;
 
 /**
  * UUID v4 Regex

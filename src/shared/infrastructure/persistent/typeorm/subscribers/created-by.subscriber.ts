@@ -1,12 +1,7 @@
-import {
-  EntitySubscriberInterface,
-  EventSubscriber,
-  InsertEvent,
-  SoftRemoveEvent,
-  UpdateEvent,
-} from 'typeorm';
+import { EntitySubscriberInterface, EventSubscriber, InsertEvent, UpdateEvent } from 'typeorm';
 import { ClsServiceManager } from 'nestjs-cls';
 import { BaseEntity } from '../entity/base-entity';
+import { TokenPayload } from '@/src/modules/auth/application/interfaces/token-paylaod';
 
 @EventSubscriber()
 export class CreatedBySubscriber implements EntitySubscriberInterface {
@@ -34,7 +29,6 @@ export class CreatedBySubscriber implements EntitySubscriberInterface {
 
   private getUser() {
     const cls = ClsServiceManager.getClsService();
-    const user = cls?.get('user');
-    return user;
+    return cls?.get<TokenPayload | undefined>('user');
   }
 }

@@ -1,13 +1,5 @@
 import { fullNameRegex } from '@/src/utils/regex/validators.regex';
-import {
-  IsBoolean,
-  IsDefined,
-  IsEmail,
-  IsOptional,
-  IsString,
-  Matches,
-  MinLength,
-} from 'class-validator';
+import { IsBoolean, IsDefined, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
 export class CreateUserDto {
   @IsString()

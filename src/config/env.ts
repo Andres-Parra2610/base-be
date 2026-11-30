@@ -19,7 +19,7 @@ interface Envs {
   DOCS_PASSWORD?: string;
 }
 const envSchema = joi
-  .object({
+  .object<Envs>({
     NODE_ENV: joi.string().required(),
     PORT: joi.string().required(),
     DATABASE_HOST: joi.string().required(),
@@ -39,10 +39,10 @@ const envSchema = joi
       .string()
       .optional()
       .default('log')
-      .custom((value, helpers) => {
-        const levels = value.split(',').map((item: string) => item.trim());
+      .custom((value: string) => {
+        const levels = value.split(',').map((level) => level.trim());
         const hasInvalidLevel = levels.some(
-          (level: string) => !(VALID_LOG_LEVELS as readonly string[]).includes(level),
+          (level) => !(VALID_LOG_LEVELS as readonly string[]).includes(level),
         );
         if (hasInvalidLevel) {
           throw new Error(`Invalid log level. Allowed: ${VALID_LOG_LEVELS.join(', ')}`);
@@ -52,7 +52,7 @@ const envSchema = joi
   })
   .unknown(true);
 
-const { error, value } = envSchema.validate({
+const validation = envSchema.validate({
   ...process.env,
   NODE_ENV: process.env.NODE_ENV,
   PORT: process.env.PORT,
@@ -65,6 +65,6 @@ const { error, value } = envSchema.validate({
   JWT_REFRESH_TOKEN: process.env.JWT_REFRESH_TOKEN,
   LOGGER_LEVEL: process.env.LOGGER_LEVEL,
 });
-if (error) throw new Error('Config validation issue ' + error.message);
+if (validation.error) throw new Error('Config validation issue ' + validation.error.message);
 
-export const env: Envs = value;
+export const env: Envs = validation.value;

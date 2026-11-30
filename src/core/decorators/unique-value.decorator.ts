@@ -1,7 +1,7 @@
 import { registerDecorator, ValidationOptions } from 'class-validator';
 
 export function IsUniqueValue(validationOptions?: ValidationOptions) {
-  return (object: any, propertyName: string) =>
+  return (object: object, propertyName: string) =>
     registerDecorator({
       name: 'IsUniqueValue',
       target: object.constructor,

@@ -2,3 +2,15 @@ allowBuilds:
   '@nestjs/core': true
   '@swc/core': true
   '@scarf/scarf': true
+
+# Single fastify version: @nestjs/platform-fastify pins an older one, which splits the types
+# (@fastify/cookie would augment a different 'fastify' than the one the app imports)
+overrides:
+  fastify: 5.7.2
+
+# @fastify/cookie imports 'fastify' in its types without declaring it; without this pnpm can't
+# resolve it and request.cookies / reply.setCookie silently disappear from the types
+packageExtensions:
+  '@fastify/cookie':
+    peerDependencies:
+      fastify: '*'

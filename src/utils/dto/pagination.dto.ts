@@ -21,7 +21,7 @@ export class FilterRule {
   operator: FilterOperator;
 
   @IsOptional()
-  value: any;
+  value?: unknown;
 }
 
 export class QueryDto {

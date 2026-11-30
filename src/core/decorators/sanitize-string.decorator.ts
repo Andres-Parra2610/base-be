@@ -1,4 +1,4 @@
-import { Transform, TransformOptions } from 'class-transformer';
+import { Transform, TransformFnParams, TransformOptions } from 'class-transformer';
 
 export interface SanitizeStringOptions extends TransformOptions {
   toLowerCase?: boolean;
@@ -8,12 +8,13 @@ export interface SanitizeStringOptions extends TransformOptions {
 export function SanitizeString(options: SanitizeStringOptions = {}) {
   const { toLowerCase = true, trim = true } = options;
 
-  return Transform(({ value }) => {
-    if (value === null || value === undefined || typeof value !== 'string') {
-      return value;
+  return Transform(({ value }: TransformFnParams) => {
+    const rawValue: unknown = value;
+    if (typeof rawValue !== 'string') {
+      return rawValue;
     }
 
-    let result = value;
+    let result = rawValue;
 
     if (trim) {
       result = result.trim();

@@ -17,7 +17,7 @@ export class AuthGuard implements CanActivate {
     private readonly reflector: Reflector,
   ) {}
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  canActivate(context: ExecutionContext): boolean {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -53,12 +53,6 @@ export class AuthGuard implements CanActivate {
     }
 
     // 2. Check Cookie (Standard for Web)
-    // cast to any to avoid TS issues with fastify types if cookie plugin augmentation isn't picked up
-    const cookies = (request as any).cookies;
-    if (cookies && cookies.access_token) {
-      return cookies.access_token;
-    }
-
-    return undefined;
+    return request.cookies?.access_token;
   }
 }
