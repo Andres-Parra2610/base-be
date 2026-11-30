@@ -1,22 +1,40 @@
+# Runs the PRODUCTION image locally (prod-like smoke test).
+# Real deployments only need the image: docker build --target prod .
+# Usage: docker compose up --build
+# Migrations are NEVER automatic. Run them by hand:
+#   docker compose run --rm backend node node_modules/typeorm/cli.js migration:run \
+#     -d dist/shared/infrastructure/persistent/typeorm/database.providers.js
 services:
   backend:
     build:
       context: .
-      args:
-        - PORT=${PORT}
-    ports:
-      - ${PORT}:${PORT}
-    env_file:
-      - .env
-    container_name: livestock-backend
+      target: prod
+    env_file: .env
     environment:
-      - PORT=${PORT}
-      - NODE_ENV=development
-      - DATABASE_HOST=livestock-db
+      - NODE_ENV=production
+      - DATABASE_HOST=db
       - DATABASE_PORT=5432
-      - DATABASE_USER=postgres
-      - DATABASE_PASSWORD=postgres
-      - DATABASE_NAME=livestock
-      - JWT_SECRET=secret
-      - JWT_REFRESH_TOKEN=refresh_token
-      - LOGGER_LEVEL=${LOGGER_LEVEL}
+      # Local postgres has no TLS; real deployments should keep SSL on
+      - DATABASE_SSL=false
+    ports:
+      - 127.0.0.1:${PORT:-3000}:${PORT:-3000}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgis/postgis:17-3.5-alpine
+    volumes:
+      - prod-db-data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=${DATABASE_USER}
+      - POSTGRES_PASSWORD=${DATABASE_PASSWORD}
+      - POSTGRES_DB=${DATABASE_NAME}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  prod-db-data:

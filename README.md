@@ -60,7 +60,7 @@ src/
 1.  **Duplicate environment file**:
 
     ```bash
-    cp .env.example .env
+    cp .env.template .env
     ```
 
 2.  **Start the environment**:
@@ -70,8 +70,12 @@ src/
     docker compose -f compose.local.yml up --build
     ```
 
-    - The API will be available at: `http://localhost:3000`
-    - Debugger is attached at: `0.0.0.0:9229`
+    - The API will be available at: `http://localhost:3000/api/v1`
+    - API docs: `http://localhost:3000/reference`
+    - Debugger: `localhost:9229` (VSCode → "Attach to docker")
+    - Postgres (PostGIS): `localhost:5433` (dev) and `localhost:5434` (tests)
+
+    All ports are bound to `127.0.0.1` only.
 
 ## 🗄 Database & Migrations
 
@@ -92,6 +96,22 @@ Apply pending migrations to the database:
 
 ```bash
 pnpm run migration:run
+```
+
+### Run Migrations in Production
+
+The production image ships compiled migrations. Migrations are **never** run automatically. Run them by hand, as a one-off container with the same image, before starting the new version:
+
+```bash
+docker run --rm --env-file .env <image> node node_modules/typeorm/cli.js migration:run \
+  -d dist/shared/infrastructure/persistent/typeorm/database.providers.js
+```
+
+With `compose.yml` (prod image running locally):
+
+```bash
+docker compose run --rm backend node node_modules/typeorm/cli.js migration:run \
+  -d dist/shared/infrastructure/persistent/typeorm/database.providers.js
 ```
 
 ### Revert Migrations
@@ -150,6 +170,9 @@ pnpm run test:cov
 
 # E2E Tests
 pnpm run test:e2e
+
+# Integration tests (needs base-db-test from compose.local.yml)
+pnpm run test:int
 ```
 
 ## 📝 Code Style
@@ -164,12 +187,26 @@ To format code manually:
 pnpm run format
 ```
 
-## 🐳 Docker Commands Cheatsheet
+## 🐳 Docker
+
+One multi-stage `Dockerfile` with these targets:
+
+| Target | Used by              | Content                                          |
+| :----- | :------------------- | :----------------------------------------------- |
+| `dev`  | `compose.local.yml`  | All deps, `src` bind-mounted, hot reload, debug  |
+| `prod` | `compose.yml`, deploy | `dist` + prod deps, runs as `node`, healthcheck |
+
+- `docker build --target prod -t base-be .` builds the deployable image. It only needs env vars (see `.env.template`).
+- `docker compose up --build` runs the **prod image locally** with its own DB. Migrations are not run automatically (see *Run Migrations in Production*).
+- API docs in production are disabled unless `DOCS_USER` and `DOCS_PASSWORD` are set (then protected by Basic Auth).
+- The pnpm version is pinned by `packageManager` in `package.json`.
+
+### Cheatsheet
 
 | Action           | Command                                          |
 | :--------------- | :----------------------------------------------- |
 | **Start Dev**    | `docker compose -f compose.local.yml up`         |
 | **Rebuild**      | `docker compose -f compose.local.yml up --build` |
 | **Stop**         | `docker compose -f compose.local.yml down`       |
-| **Shell Access** | `docker exec -it base-backend sh`                |
-| **View Logs**    | `docker logs -f base-backend`                    |
+| **Shell Access** | `docker exec -it base-be sh`                |
+| **View Logs**    | `docker logs -f base-be`                    |

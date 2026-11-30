@@ -18,13 +18,14 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "test:int": "NODE_ENV=test DATABASE_HOST=localhost DATABASE_PORT=6001 DATABASE_NAME=livestock_test jest --config ./test/jest-int.json",
+    "test:int": "NODE_ENV=test DATABASE_HOST=localhost DATABASE_PORT=5434 DATABASE_NAME=base_test jest --config ./test/jest-int.json",
     "test:file": "jest",
     "test:filter": "jest -t",
     "typeorm": "ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js",
     "migration:generate": "sh -c 'pnpm run typeorm migration:generate -d src/shared/infrastructure/persistent/typeorm/database.providers.ts src/shared/infrastructure/persistent/typeorm/migrations/$0'",
     "migration:run": "pnpm run typeorm migration:run -d src/shared/infrastructure/persistent/typeorm/database.providers.ts",
     "migration:revert": "pnpm run typeorm migration:revert -d src/shared/infrastructure/persistent/typeorm/database.providers.ts",
+    "migration:run:prod": "node node_modules/typeorm/cli.js migration:run -d dist/shared/infrastructure/persistent/typeorm/database.providers.js",
     "migration:create": "sh -c 'pnpm run typeorm migration:create src/shared/infrastructure/persistent/typeorm/migrations/$0'",
     "seed": "ts-node -r tsconfig-paths/register src/shared/infrastructure/persistent/typeorm/seeders/seeds.ts",
     "generate:module": "./generate-module.sh"
@@ -98,5 +99,6 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
-  }
+  },
+  "packageManager": "pnpm@10.25.0"
 }

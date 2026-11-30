@@ -1,41 +1,49 @@
-FROM node:22-alpine AS base
+# syntax=docker/dockerfile:1
 
-RUN apk update && apk add --no-cache libc6-compat dumb-init
-RUN corepack enable && corepack prepare pnpm@latest --activate
-ENV PNPM_HOME="/pnpm"
+FROM node:22-alpine AS base
+RUN apk add --no-cache libc6-compat dumb-init
+# pnpm version is pinned by "packageManager" in package.json
+RUN corepack enable
+ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV CI=true
-ENV DIR=usr/src/app
-WORKDIR $DIR
+WORKDIR /usr/src/app
 
 
-FROM base AS build
-COPY package.json .
-COPY pnpm-lock.yaml .
-COPY pnpm-workspace.yaml .
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
-RUN pnpm install --frozen-lockfile
 
-COPY tsconfig*.json .
-COPY .swcrc .
-COPY nest-cli.json .    
+FROM deps AS dev
+ENV NODE_ENV=development
+COPY tsconfig*.json .swcrc nest-cli.json ./
 COPY src ./src
+EXPOSE 3000 9229
+CMD ["pnpm", "run", "start:dev"]
 
-RUN pnpm run build && \
-    pnpm prune --production
 
-FROM base AS production
+FROM deps AS build
+COPY tsconfig*.json .swcrc nest-cli.json ./
+COPY src ./src
+RUN pnpm run build && pnpm prune --prod
+
+
+FROM base AS prod
 ENV NODE_ENV=production
-ENV USER=node
+ARG PORT=3000
+ENV PORT=$PORT
 
-COPY --from=build /usr/bin/dumb-init /usr/bin/dumb-init
-COPY --from=build $DIR/package.json .
-COPY --from=build $DIR/pnpm-lock.yaml .
-COPY --from=build $DIR/node_modules ./node_modules
-COPY --from=build $DIR/dist ./dist
+# Files stay root-owned: the app only needs to read them
+COPY --from=build /usr/src/app/package.json ./
+COPY --from=build /usr/src/app/node_modules ./node_modules
+COPY --from=build /usr/src/app/dist ./dist
 
-USER $USER
+USER node
 EXPOSE $PORT
 
-CMD ["dumb-init", "node", "dist/main.js"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/v1/healthcheck').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
+ENTRYPOINT ["dumb-init", "--"]
+CMD ["node", "dist/main.js"]

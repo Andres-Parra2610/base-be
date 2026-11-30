@@ -1,53 +1,56 @@
+# Development: hot reload + debugger + local databases.
+# Usage: docker compose -f compose.local.yml up --build
 services:
   backend:
     build:
       context: .
-      dockerfile: Dockerfile.local
-      args:
-        - PORT=${PORT}
+      target: dev
+    container_name: base-be
+    env_file: .env
+    environment:
+      # Inside the compose network the DB is reached by service name
+      - DATABASE_HOST=base-db
+      - DATABASE_PORT=5432
     volumes:
       - ./src:/usr/src/app/src
     ports:
-      - ${PORT}:${PORT}
-    env_file:
-      - .env
-    container_name: base-be
-    environment:
-      - PORT=${PORT}
-      - NODE_ENV=development
-      - DATABASE_HOST=base-db
-      - DATABASE_PORT=5432
-      - DATABASE_USER=postgres
-      - DATABASE_PASSWORD=postgres
-      - DATABASE_NAME=base
-      - JWT_SECRET=secret
-      - JWT_REFRESH_TOKEN=refresh_token
-      - LOGGER_LEVEL=${LOGGER_LEVEL}
+      - 127.0.0.1:${PORT:-3000}:${PORT:-3000}
+      - 127.0.0.1:9229:9229
     depends_on:
-      - base-db
+      base-db:
+        condition: service_healthy
 
   #================= Database =================
 
   base-db:
-    image: postgres:17.0-alpine
-    restart: always
+    image: postgis/postgis:17-3.5-alpine
+    restart: unless-stopped
     ports:
-      - '6000:5432'
+      - 127.0.0.1:5433:5432
     volumes:
-      - ./postgres:/var/lib/postgresql/data
+      - base-db-data:/var/lib/postgresql/data
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=base
+      - POSTGRES_USER=${DATABASE_USER}
+      - POSTGRES_PASSWORD=${DATABASE_PASSWORD}
+      - POSTGRES_DB=${DATABASE_NAME}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   base-db-test:
-    image: postgres:17.0-alpine
-    restart: always
+    image: postgis/postgis:17-3.5-alpine
+    restart: unless-stopped
     ports:
-      - '6001:5432'
+      - 127.0.0.1:5434:5432
     volumes:
-      - ./postgres-test:/var/lib/postgresql/data
+      - base-db-test-data:/var/lib/postgresql/data
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=base_test
+
+volumes:
+  base-db-data:
+  base-db-test-data:

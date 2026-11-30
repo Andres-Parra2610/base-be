@@ -1,8 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import fastifyCookie from '@fastify/cookie';
 import { AppModule } from './app.module';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { apiReference } from '@scalar/nestjs-api-reference';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { ValidationPipe } from '@nestjs/common';
 import { env } from './config/env';
@@ -11,12 +10,15 @@ import { globalValidationExceptionFactory } from './core/exceptions/exception-fa
 import { AllExceptionsFilter } from './core/exceptions/exception-filter';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import qs from 'qs';
+import { setupDocs } from './core/docs/setup-docs';
 
 async function bootstrap() {
   try {
     const metadata = require('./metadata');
     await SwaggerModule.loadPluginMetadata(metadata.default);
-  } catch (e) {}
+  } catch (e) {
+    new Logger('Bootstrap').warn(`Swagger plugin metadata not loaded: ${(e as Error).message}`);
+  }
 
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
@@ -36,24 +38,8 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api/v1');
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Livestock API')
-    .setDescription('API documentation for Livestock project')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-
-  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
-
-  app.use(
-    '/reference',
-    apiReference({
-      spec: {
-        content: swaggerDocument,
-      },
-      withFastify: true,
-    }),
-  );
+  // Must run before helmet: its CSP would block the docs UI assets
+  setupDocs(app);
 
   await app.register(fastifyCookie as any, {
     secret: env.JWT_SECRET,
@@ -65,8 +51,6 @@ async function bootstrap() {
     }),
   );
 
-  // Set global prefix for all routes
-  app.setGlobalPrefix('api/v1');
   app.useGlobalFilters(new AllExceptionsFilter());
 
   app.useGlobalPipes(

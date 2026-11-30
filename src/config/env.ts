@@ -14,6 +14,9 @@ interface Envs {
   JWT_SECRET: string;
   JWT_REFRESH_TOKEN: string;
   LOGGER_LEVEL: LogLevel[];
+  DATABASE_SSL: boolean;
+  DOCS_USER?: string;
+  DOCS_PASSWORD?: string;
 }
 const envSchema = joi
   .object({
@@ -26,6 +29,12 @@ const envSchema = joi
     DATABASE_NAME: joi.string().required(),
     JWT_SECRET: joi.string().required(),
     JWT_REFRESH_TOKEN: joi.string().required(),
+    // Defaults to true only in production
+    DATABASE_SSL: joi
+      .boolean()
+      .default(joi.ref('NODE_ENV', { adjust: (nodeEnv) => nodeEnv === 'production' })),
+    DOCS_USER: joi.string().optional(),
+    DOCS_PASSWORD: joi.string().min(12).optional(),
     LOGGER_LEVEL: joi
       .string()
       .optional()
