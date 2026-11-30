@@ -2,13 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Page, PageQuery } from '@/src/shared/domain/pagination';
 import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
-import { TypeOrmQueryHelper } from '@/src/shared/infrastructure/database/typeorm-query.helper';
+import {
+  QueryableFields,
+  TypeOrmQueryHelper,
+} from '@/src/shared/infrastructure/database/typeorm-query.helper';
 import { UserModel } from '../../../domain/user.model';
 import { FindUserOptions, UserRepository } from '../../../domain/repositories/user.repository';
 import { UserEntity } from '../user.entity';
 
-const ALLOWED_FILTERS = ['fullName', 'email'];
-const ALLOWED_SORT = ['createdAt', 'fullName'];
+// What the client may filter, sort and search by (never the password)
+const QUERYABLE_FIELDS: QueryableFields = {
+  filterable: ['fullName', 'email', 'createdAt'],
+  sortable: ['fullName', 'email', 'createdAt'],
+  searchable: ['fullName', 'email'],
+};
 
 @Injectable()
 export class TypeOrmUserRepository implements UserRepository {
@@ -42,19 +49,12 @@ export class TypeOrmUserRepository implements UserRepository {
   }
 
   async findAll(query: PageQuery): Promise<Page<UserModel>> {
-    const queryBuilder = TypeOrmQueryHelper.applyRequest(
+    const page = await TypeOrmQueryHelper.findPage(
       this.repository.createQueryBuilder('user'),
       query,
-      ALLOWED_FILTERS,
-      ALLOWED_SORT,
+      QUERYABLE_FIELDS,
     );
-    const [entities, total] = await queryBuilder.getManyAndCount();
-    return {
-      data: entities.map((entity) => this.toDomain(entity)),
-      total,
-      page: query.page,
-      limit: query.limit,
-    };
+    return { ...page, data: page.data.map((entity) => this.toDomain(entity)) };
   }
 
   private toDomain(entity: UserEntity, options?: FindUserOptions): UserModel {

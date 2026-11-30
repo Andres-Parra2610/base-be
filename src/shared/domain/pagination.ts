@@ -21,6 +21,8 @@ export interface FilterRule {
 export interface PageQuery {
   page?: number;
   limit?: number;
+  /** Free text matched against the repository's searchable fields */
+  search?: string;
   sortField?: string;
   order?: 'ASC' | 'DESC';
   filters?: FilterRule[];

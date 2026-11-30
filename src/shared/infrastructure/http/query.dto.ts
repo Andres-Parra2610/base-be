@@ -1,6 +1,18 @@
-import { IsOptional, IsInt, Min, IsString, IsEnum, IsArray, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { FilterOperator, FilterRule, PageQuery } from '@/src/shared/domain/pagination';
+import { MAX_PAGE_SIZE } from '@/src/shared/infrastructure/database/typeorm-query.helper';
 
 export class FilterRuleDto implements FilterRule {
   @IsString()
@@ -24,7 +36,13 @@ export class QueryDto implements PageQuery {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGE_SIZE)
   limit?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 
   @IsOptional()
   @IsString()
@@ -36,6 +54,7 @@ export class QueryDto implements PageQuery {
 
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(10)
   @ValidateNested({ each: true })
   @Type(() => FilterRuleDto)
   filters?: FilterRuleDto[];

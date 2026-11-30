@@ -66,6 +66,21 @@ infrastructure ──► application ──► domain
 | Public route    | `@Public()` on the controller or handler (every route needs a token by default) |
 | Files           | kebab-case: `create-user.use-case.ts`, `user.repository.ts`, `user.entity.ts` |
 
+## List endpoints (query params for the front)
+
+Every `GET` list uses `QueryDto` + `TypeOrmQueryHelper.findPage`. Each repository declares what the client may use in `QUERYABLE_FIELDS` (`filterable`, `sortable`, `searchable`); anything else answers **400**.
+
+| Param                                                   | Example                                                                 |
+| :------------------------------------------------------ | :---------------------------------------------------------------------- |
+| Pagination (default `limit=20`, max `100`)              | `?page=2&limit=50` → response `{ data, total, page, limit }`            |
+| Free-text search over the searchable columns            | `?search=ana` (case-insensitive, `%`/`_` are literal)                   |
+| Sort by a column (default `createdAt DESC`)             | `?sortField=fullName&order=ASC`                                         |
+| Filter by a column (up to 10, combined with AND)        | `?filters[0][field]=email&filters[0][operator]=like&filters[0][value]=gmail` |
+| Operators                                               | `eq` `like` `gt` `gte` `lt` `lte` `in` `is_null` `is_not_null`          |
+| `in` (1–100 values)                                     | `?filters[0][field]=email&filters[0][operator]=in&filters[0][value][]=a@x.com&filters[0][value][]=b@x.com` |
+
+Field names are only interpolated after the allowlist check and values are always bound parameters, so this is safe against SQL injection. It's intentionally limited (no OR/nesting/joins): when a screen needs more, write a specific use case with explicit params instead of growing this into a query language.
+
 ## Adding a feature
 
 ```bash

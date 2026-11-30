@@ -1,241 +1,230 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
 import { TypeOrmUserRepository } from '@/src/modules/user/infrastructure/persistence/repositories/typeorm-user.repository';
 import { UserEntity } from '@/src/modules/user/infrastructure/persistence/user.entity';
-import { FilterOperator, PageQuery as QueryDto } from '@/src/shared/domain/pagination';
+import { FilterOperator, PageQuery } from '@/src/shared/domain/pagination';
+import { ApplicationError } from '@/src/shared/application/errors';
 
-// Mock Data matching the user's provided JSON
-const mockUsersData = [
+const userEntities = [
   {
     id: '9fd7314a-36dd-4f46-9550-39280b774f95',
     createdAt: new Date('2026-01-28T19:40:58.950Z'),
     updatedAt: new Date('2026-01-28T19:40:58.950Z'),
-    fullName: 'Andres Alejandro Parra',
-    email: 'andresparra261000@gmail.com',
-    isStaff: true,
+    fullName: 'Ana Perez',
+    email: 'ana@test.com',
+    password: 'hash',
   },
   {
     id: 'bd0a41ad-2db1-4eff-bde0-4bf0f4a75590',
     createdAt: new Date('2026-01-29T15:15:17.458Z'),
     updatedAt: new Date('2026-01-29T15:15:17.458Z'),
-    fullName: 'Andres Alejandro Parra',
-    email: 'andresparra261000@a4agro.com',
-    isStaff: true,
-  },
-  {
-    id: '0cdb9b14-1751-490e-b6c8-47da757dcdc0',
-    createdAt: new Date('2026-01-29T17:21:04.068Z'),
-    updatedAt: new Date('2026-01-29T18:46:02.286Z'),
-    fullName: 'Parra',
-    email: 'aparra@a4agro.com',
-    isStaff: false,
+    fullName: 'Luis Gomez',
+    email: 'luis@test.com',
+    password: 'hash',
   },
 ];
 
-describe('TypeOrmUserRepository', () => {
+// The query helper is exercised through the repository: this is how every list endpoint uses it
+describe('TypeOrmUserRepository.findAll', () => {
   let repository: TypeOrmUserRepository;
-  let queryBuilder: SelectQueryBuilder<UserEntity>;
-  let typeOrmRepository: Repository<UserEntity>;
+  let queryBuilder: jest.Mocked<
+    Pick<
+      SelectQueryBuilder<UserEntity>,
+      'andWhere' | 'orderBy' | 'addOrderBy' | 'skip' | 'take' | 'getManyAndCount'
+    >
+  >;
+  let typeOrmRepository: Pick<Repository<UserEntity>, 'createQueryBuilder'>;
+
+  const findAll = (query: PageQuery) => repository.findAll(query);
 
   beforeEach(async () => {
-    // Mock QueryBuilder
     queryBuilder = {
-      alias: 'user',
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
       skip: jest.fn().mockReturnThis(),
       take: jest.fn().mockReturnThis(),
-      getManyAndCount: jest.fn().mockResolvedValue([mockUsersData, 3]),
-    } as unknown as SelectQueryBuilder<UserEntity>;
-
-    // Mock Repository
-    const mockRepo = {
-      createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
-      softDelete: jest.fn(),
-      delete: jest.fn(),
-      save: jest.fn(),
-      findOne: jest.fn(),
+      getManyAndCount: jest.fn().mockResolvedValue([userEntities, 2]),
+    };
+    // createQueryBuilder returns the same object whose methods we assert on
+    typeOrmRepository = {
+      createQueryBuilder: jest.fn().mockReturnValue(Object.assign(queryBuilder, { alias: 'user' })),
     };
 
-    const module: TestingModule = await Test.createTestingModule({
+    const moduleRef = await Test.createTestingModule({
       providers: [
         TypeOrmUserRepository,
         {
           provide: DbTransactionContext,
-          useValue: {
-            getEntityManager: () => ({ getRepository: () => mockRepo }),
-          },
+          useValue: { getEntityManager: () => ({ getRepository: () => typeOrmRepository }) },
         },
       ],
     }).compile();
-
-    repository = module.get(TypeOrmUserRepository);
-    typeOrmRepository = mockRepo as unknown as Repository<UserEntity>;
+    repository = moduleRef.get(TypeOrmUserRepository);
   });
 
-  it('should be defined', () => {
-    expect(repository).toBeDefined();
-  });
-
-  describe('findAll', () => {
-    it('should return all users with default pagination', async () => {
-      const queryDto: QueryDto = {};
-      const result = await repository.findAll(queryDto);
-
-      expect(typeOrmRepository.createQueryBuilder).toHaveBeenCalledWith('user');
-      expect(queryBuilder.getManyAndCount).toHaveBeenCalled();
-      expect(result).toEqual({
-        data: expect.any(Array) as unknown,
-        total: 3,
-        page: undefined,
-        limit: undefined,
-      });
-      // Should verify mapping if necessary, but here checking array presence is enough
-    });
-
-    it('should treat a limit without page as the first page', async () => {
-      await repository.findAll({ limit: 5 });
+  describe('pagination', () => {
+    it('defaults to page 1 with 20 rows and reports the effective values', async () => {
+      const result = await findAll({});
 
       expect(queryBuilder.skip).toHaveBeenCalledWith(0);
-      expect(queryBuilder.take).toHaveBeenCalledWith(5);
+      expect(queryBuilder.take).toHaveBeenCalledWith(20);
+      expect(result).toMatchObject({ total: 2, page: 1, limit: 20 });
+      expect(result.data.map((user) => user.email)).toEqual(['ana@test.com', 'luis@test.com']);
     });
 
-    it('should apply pagination correctly', async () => {
-      const queryDto: QueryDto = { page: 2, limit: 10 };
-      await repository.findAll(queryDto);
+    it('never returns the password hash', async () => {
+      const result = await findAll({});
 
-      expect(queryBuilder.skip).toHaveBeenCalledWith(10); // (2-1) * 10
+      expect(result.data.every((user) => user.password === undefined)).toBe(true);
+    });
+
+    it('applies page and limit', async () => {
+      await findAll({ page: 3, limit: 10 });
+
+      expect(queryBuilder.skip).toHaveBeenCalledWith(20);
       expect(queryBuilder.take).toHaveBeenCalledWith(10);
     });
 
-    describe('Filters', () => {
-      it('should apply EQ filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'email', operator: FilterOperator.EQ, value: 'test@test.com' }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email = :param_0', {
-          param_0: 'test@test.com',
-        });
-      });
+    it('caps the limit at 100', async () => {
+      const result = await findAll({ limit: 1_000_000 });
 
-      it('should apply LIKE filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'fullName', operator: FilterOperator.LIKE, value: 'Andres' }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName ILIKE :param_0', {
-          param_0: '%Andres%',
-        });
-      });
+      expect(queryBuilder.take).toHaveBeenCalledWith(100);
+      expect(result.limit).toBe(100);
+    });
+  });
 
-      it('should apply GT filter', async () => {
-        // Uses 'fullName' because the repository only allows filtering by fullName and email
-        const queryDto: QueryDto = {
-          filters: [{ field: 'fullName', operator: FilterOperator.GT, value: 'A' }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName > :param_0', {
-          param_0: 'A',
-        });
-      });
+  describe('sorting', () => {
+    it('sorts by an allowed column with a stable tie-breaker', async () => {
+      await findAll({ sortField: 'fullName', order: 'DESC' });
 
-      it('should apply LT filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'fullName', operator: FilterOperator.LT, value: 'Z' }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName < :param_0', {
-          param_0: 'Z',
-        });
-      });
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith('user.fullName', 'DESC');
+      expect(queryBuilder.addOrderBy).toHaveBeenCalledWith('user.id', 'ASC');
+    });
 
-      it('should apply GTE filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'fullName', operator: FilterOperator.GTE, value: 'A' }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName >= :param_0', {
-          param_0: 'A',
-        });
-      });
+    it('defaults to newest first', async () => {
+      await findAll({});
 
-      it('should apply LTE filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'fullName', operator: FilterOperator.LTE, value: 'Z' }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName <= :param_0', {
-          param_0: 'Z',
-        });
-      });
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith('user.createdAt', 'DESC');
+    });
 
-      it('should apply IN filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [
-            {
-              field: 'email',
-              operator: FilterOperator.IN,
-              value: ['a@a.com', 'b@b.com'],
-            },
-          ],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email IN (:...param_0)', {
-          param_0: ['a@a.com', 'b@b.com'],
-        });
-      });
+    it('rejects a column that is not sortable', async () => {
+      await expect(findAll({ sortField: 'password' })).rejects.toThrow(ApplicationError);
+    });
+  });
 
-      it('should apply IS_NULL filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'email', operator: FilterOperator.IS_NULL, value: null }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email IS NULL');
-      });
+  describe('search', () => {
+    it('matches the text against every searchable column', async () => {
+      await findAll({ search: 'ana' });
 
-      it('should apply IS_NOT_NULL filter', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'email', operator: FilterOperator.IS_NOT_NULL, value: null }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email IS NOT NULL');
-      });
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+        '(user.fullName ILIKE :search OR user.email ILIKE :search)',
+        { search: '%ana%' },
+      );
+    });
 
-      it('should IGNORE disallowed fields', async () => {
-        const queryDto: QueryDto = {
-          filters: [{ field: 'password', operator: FilterOperator.EQ, value: '123' }],
-        };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.andWhere).not.toHaveBeenCalled();
+    it('treats % and _ as literal characters', async () => {
+      await findAll({ search: '100%_off' });
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(expect.any(String), {
+        search: '%100\\%\\_off%',
+      });
+    });
+  });
+
+  describe('filters', () => {
+    it.each([
+      [FilterOperator.EQ, '='],
+      [FilterOperator.GT, '>'],
+      [FilterOperator.LT, '<'],
+      [FilterOperator.GTE, '>='],
+      [FilterOperator.LTE, '<='],
+    ])('applies %s as %s with a bound parameter', async (operator, sql) => {
+      await findAll({ filters: [{ field: 'createdAt', operator, value: '2026-01-01' }] });
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith(`user.createdAt ${sql} :filter_0`, {
+        filter_0: '2026-01-01',
       });
     });
 
-    describe('Sorting', () => {
-      it('should apply sorting for allowed fields', async () => {
-        const queryDto: QueryDto = { sortField: 'fullName', order: 'DESC' };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.orderBy).toHaveBeenCalledWith('user.fullName', 'DESC');
+    it('applies LIKE escaping wildcards', async () => {
+      await findAll({ filters: [{ field: 'email', operator: FilterOperator.LIKE, value: 'a_b' }] });
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email ILIKE :filter_0', {
+        filter_0: '%a\\_b%',
+      });
+    });
+
+    it('applies IN with a list', async () => {
+      await findAll({
+        filters: [{ field: 'email', operator: FilterOperator.IN, value: ['a@x.com', 'b@x.com'] }],
       });
 
-      it('should apply sorting for allowed fields without alias prefix if provided with dot', async () => {
-        // If the sort field already has a dot, helper respects it?
-        // Logic: const sortPath = queryDto.sortField.includes('.') ? queryDto.sortField : `${mainAlias}.${queryDto.sortField}`;
-        // But repository hardcodes allowedSort = ['createdAt', 'fullName'];
-        // So 'user.fullName' is NOT in allowedSort. So we can't test "dot" via Repository unless we change allowedSort.
-        // We will stick to simple field names.
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email IN (:...filter_0)', {
+        filter_0: ['a@x.com', 'b@x.com'],
+      });
+    });
 
-        const queryDto: QueryDto = { sortField: 'createdAt', order: 'ASC' };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.orderBy).toHaveBeenCalledWith('user.createdAt', 'ASC');
+    it('applies IS NULL / IS NOT NULL without a value', async () => {
+      await findAll({
+        filters: [
+          { field: 'email', operator: FilterOperator.IS_NULL },
+          { field: 'fullName', operator: FilterOperator.IS_NOT_NULL },
+        ],
       });
 
-      it('should IGNORE sorting for disallowed fields', async () => {
-        const queryDto: QueryDto = { sortField: 'password', order: 'DESC' };
-        await repository.findAll(queryDto);
-        expect(queryBuilder.orderBy).not.toHaveBeenCalled();
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email IS NULL');
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName IS NOT NULL');
+    });
+
+    it('combines several filters with AND, each with its own parameter', async () => {
+      await findAll({
+        filters: [
+          { field: 'fullName', operator: FilterOperator.LIKE, value: 'ana' },
+          { field: 'email', operator: FilterOperator.EQ, value: 'ana@test.com' },
+        ],
       });
+
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.fullName ILIKE :filter_0', {
+        filter_0: '%ana%',
+      });
+      expect(queryBuilder.andWhere).toHaveBeenCalledWith('user.email = :filter_1', {
+        filter_1: 'ana@test.com',
+      });
+    });
+
+    it.each<[string, PageQuery]>([
+      [
+        'a column that is not filterable',
+        { filters: [{ field: 'password', operator: FilterOperator.EQ, value: 'x' }] },
+      ],
+      [
+        'an injection attempt as field name',
+        {
+          filters: [{ field: 'email = email OR 1=1 --', operator: FilterOperator.EQ, value: 'x' }],
+        },
+      ],
+      [
+        'IN without a list',
+        { filters: [{ field: 'email', operator: FilterOperator.IN, value: 'a@x.com' }] },
+      ],
+      [
+        'IN with an empty list',
+        { filters: [{ field: 'email', operator: FilterOperator.IN, value: [] }] },
+      ],
+      [
+        'IN with more than 100 values',
+        { filters: [{ field: 'email', operator: FilterOperator.IN, value: Array(101).fill('x') }] },
+      ],
+      [
+        'an object as value',
+        { filters: [{ field: 'email', operator: FilterOperator.EQ, value: { $ne: null } }] },
+      ],
+      ['a missing value', { filters: [{ field: 'email', operator: FilterOperator.EQ }] }],
+    ])('rejects %s with a 400 error', async (_case, query) => {
+      await expect(findAll(query)).rejects.toThrow(ApplicationError);
+      expect(queryBuilder.getManyAndCount).not.toHaveBeenCalled();
     });
   });
 });

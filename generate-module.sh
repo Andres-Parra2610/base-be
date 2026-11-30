@@ -178,13 +178,20 @@ import { Injectable } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Page, PageQuery } from '@/src/shared/domain/pagination';
 import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
-import { TypeOrmQueryHelper } from '@/src/shared/infrastructure/database/typeorm-query.helper';
+import {
+  QueryableFields,
+  TypeOrmQueryHelper,
+} from '@/src/shared/infrastructure/database/typeorm-query.helper';
 import { ${PASCAL}Model } from '../../../domain/$NAME.model';
 import { ${PASCAL}Repository } from '../../../domain/repositories/$NAME.repository';
 import { ${PASCAL}Entity } from '../$NAME.entity';
 
-const ALLOWED_FILTERS = ['name'];
-const ALLOWED_SORT = ['createdAt', 'name'];
+// What the client may filter, sort and search by
+const QUERYABLE_FIELDS: QueryableFields = {
+  filterable: ['name', 'createdAt'],
+  sortable: ['name', 'createdAt'],
+  searchable: ['name'],
+};
 
 @Injectable()
 export class TypeOrm${PASCAL}Repository implements ${PASCAL}Repository {
@@ -213,19 +220,12 @@ export class TypeOrm${PASCAL}Repository implements ${PASCAL}Repository {
   }
 
   async findAll(query: PageQuery): Promise<Page<${PASCAL}Model>> {
-    const queryBuilder = TypeOrmQueryHelper.applyRequest(
+    const page = await TypeOrmQueryHelper.findPage(
       this.repository.createQueryBuilder('${SNAKE}'),
       query,
-      ALLOWED_FILTERS,
-      ALLOWED_SORT,
+      QUERYABLE_FIELDS,
     );
-    const [entities, total] = await queryBuilder.getManyAndCount();
-    return {
-      data: entities.map((entity) => this.toDomain(entity)),
-      total,
-      page: query.page,
-      limit: query.limit,
-    };
+    return { ...page, data: page.data.map((entity) => this.toDomain(entity)) };
   }
 
   private toDomain(entity: ${PASCAL}Entity): ${PASCAL}Model {
