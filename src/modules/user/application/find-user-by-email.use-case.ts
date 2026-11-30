@@ -1,10 +1,12 @@
-import { UserModel } from '../../domain/models/user.model';
-import { IFindUserByEmailOptions, IUserRepository } from '../../domain/ports/user-repository.port';
+import { Injectable } from '@nestjs/common';
+import { UserModel } from '../domain/user.model';
+import { FindUserOptions, UserRepository } from '../domain/repositories/user.repository';
 
+@Injectable()
 export class FindUserByEmailUseCase {
-  constructor(private readonly userRepository: IUserRepository) {}
+  constructor(private readonly userRepository: UserRepository) {}
 
-  async execute(email: string, options?: IFindUserByEmailOptions): Promise<UserModel | null> {
+  execute(email: string, options?: FindUserOptions): Promise<UserModel | null> {
     return this.userRepository.findByEmail(email, options);
   }
 }

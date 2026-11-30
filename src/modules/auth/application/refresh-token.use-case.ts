@@ -1,47 +1,29 @@
 import { Injectable } from '@nestjs/common';
-import { ITokenPort } from '../ports/token.port';
-import { ApplicationError } from '@/src/utils/errors/application.error';
-import { UserModel } from '@/src/modules/user/domain/models/user.model';
-import { FindOneUserUseCase } from '@/src/modules/user/application/use-cases/find-one-user.usecase';
+import { ApplicationError } from '@/src/shared/application/errors';
+import { FindUserByIdUseCase } from '@/src/modules/user';
+import { TokenService } from './token.service';
+import { AuthResult } from './login.use-case';
 
 @Injectable()
 export class RefreshTokenUseCase {
   constructor(
-    private readonly tokenService: ITokenPort,
-    private readonly findUserByIdUseCase: FindOneUserUseCase,
+    private readonly tokenService: TokenService,
+    private readonly findUserById: FindUserByIdUseCase,
   ) {}
 
-  async execute(
-    refreshToken: string,
-  ): Promise<{ token: string; refreshToken: string; user: UserModel }> {
+  async execute(refreshToken: string): Promise<AuthResult> {
     try {
-      const payload = this.tokenService.verifyRefreshToken(refreshToken);
-      const user = await this.findUserByIdUseCase.execute(payload.id);
-
-      if (!user) {
-        throw new ApplicationError('User not found');
-      }
-
-      const newAccessToken = this.tokenService.generateToken({
-        id: user.id,
-        email: user.email,
-      });
-
-      const newRefreshToken = this.tokenService.generateRefreshToken({
-        id: user.id,
-        email: user.email,
-      });
+      const { id } = this.tokenService.verifyRefreshToken(refreshToken);
+      const user = await this.findUserById.execute(id);
+      const authUser = { id: user.id, email: user.email };
 
       return {
-        token: newAccessToken,
-        refreshToken: newRefreshToken,
-        user: {
-          ...user,
-          password: undefined,
-        } as UserModel,
+        token: this.tokenService.generateToken(authUser),
+        refreshToken: this.tokenService.generateRefreshToken(authUser),
+        user,
       };
-    } catch (error) {
-      console.error(error);
+    } catch {
+      // Expired/forged token or deleted user: same answer, nothing to leak
       throw new ApplicationError('Invalid Refresh Token');
     }
   }

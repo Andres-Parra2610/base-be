@@ -1,14 +1,11 @@
-import { Controller, Get, HttpCode } from '@nestjs/common';
-import { Public } from '@/src/core/decorators/public.decorator';
+import { Controller, Get } from '@nestjs/common';
+import { Public } from '@/src/shared/infrastructure/http/public.decorator';
 
 @Public()
 @Controller('healthcheck')
-export class HealthCheckController {
+export class HealthController {
   @Get()
-  @HttpCode(200)
   check() {
-    return {
-      status: 'ok',
-    };
+    return { status: 'ok' };
   }
 }

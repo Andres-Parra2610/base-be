@@ -1,30 +1,31 @@
-import { IUserRepository } from '../../domain/ports/user-repository.port';
-import { UserModel } from '../../domain/models/user.model';
-import { IUpdateUser } from '../interfaces/update-user.interface';
-import { ApplicationError } from '@/src/utils/errors/application.error';
-import { hashPassword } from '@/src/utils/hashes/hash-password';
+import { Injectable } from '@nestjs/common';
+import { hashPassword } from '@/src/shared/utils/hash-password';
+import { UserModel } from '../domain/user.model';
+import { UserRepository } from '../domain/repositories/user.repository';
+import { CreateUserInput } from './create-user.use-case';
+import { FindUserByIdUseCase } from './find-user-by-id.use-case';
 
+export type UpdateUserInput = Partial<CreateUserInput>;
+
+@Injectable()
 export class UpdateUserUseCase {
-  constructor(private readonly userRepository: IUserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly findUserById: FindUserByIdUseCase,
+  ) {}
 
-  async execute(updateUserDto: IUpdateUser): Promise<UserModel> {
-    const user = await this.userRepository.findById(updateUserDto.id);
-    if (!user) {
-      throw new ApplicationError('Usuario no encontrado');
-    }
+  async execute(id: string, input: UpdateUserInput): Promise<UserModel> {
+    const user = await this.findUserById.execute(id);
+    const { password, ...changes } = input;
 
-    const { id, password, ...rest } = updateUserDto;
-
-    const changes: Partial<UserModel> = {
-      ...rest,
-    };
-
-    if (password) {
+    if (password !== undefined) {
       UserModel.validatePassword(password);
-      changes.password = hashPassword(password);
     }
 
-    const updatedUser = user.cloneWith(changes);
+    const updatedUser = user.cloneWith({
+      ...changes,
+      ...(password !== undefined && { password: hashPassword(password) }),
+    });
 
     return this.userRepository.update(updatedUser);
   }

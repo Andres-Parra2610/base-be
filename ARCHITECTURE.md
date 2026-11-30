@@ -1,106 +1,82 @@
-# Architecture Documentation & Review
+# Architecture
 
-This document provides a detailed overview of the project's architecture, which follows **Hexagonal Architecture (Ports & Adapters)** combined with **Vertical Slicing**.
+Pragmatic **Hexagonal Architecture (ports & adapters)** organized by **vertical slices** (one folder per feature).
+The goal is code that is easy to follow: few layers, one obvious place for each thing, and dependencies that only point one way.
 
-## 1. High-Level Architecture
+The rules below are checked automatically by `pnpm lint:deps` ([dependency-cruiser](.dependency-cruiser.cjs)).
 
-The application is structured to decouple the business logic (Domain) from the external details (Infrastructure). It uses **Vertical Slicing** to group related code by feature (Module) rather than by technical layer.
-
-### Key Concepts
-
-- **Vertical Slicing**: Each feature (e.g., `User`, `HealthCheck`) is a self-contained module in `src/modules`. It contains its own Domain, Application, and Infrastructure layers.
-- **Hexagonal Architecture**: Within each module, code is organized into concentric layers:
-  - **Domain (Center)**: The core business logic and entities. Independent of everything else.
-  - **Application (Wrapping Domain)**: Orchestrates the Domain objects to perform specific user tasks (Use Cases).
-  - **Infrastructure (Outer Edge)**: Adapters that interface with the outside world (HTTP Controllers, Database Repositories).
-
----
-
-## 2. Directory Structure
-
-### Root `src`
+## Layout
 
 ```text
 src/
-├── core/           # Global core functionality (Logger, Interceptors, Filters)
-├── modules/        # Vertical Slices (Feature Modules)
-├── shared/         # Shared Kernel (Common Domain & Infrastructure)
-├── config/         # Configuration setups
-├── main.ts         # Application Entry Point
-└── modules.ts      # Aggregator for all application modules
+├── main.ts · app.module.ts · modules.ts     # bootstrap + list of modules (APP_MODULES)
+├── config/                                  # env validation (env.ts), NODE_ENV
+├── shared/                                  # kernel used by every module — NEVER imports modules/
+│   ├── domain/                              # pure TS: BaseModel, DomainError, AuthUser, PageQuery/Page<T>
+│   ├── application/                         # ApplicationError/NotFoundError, @Transactional
+│   ├── utils/                               # pure helpers: hashing, uuid, regex, safe-equal
+│   └── infrastructure/
+│       ├── database/                        # DataSource, BaseEntity, migrations, seeders, subscribers, DB error mapping
+│       ├── transactions/                    # AsyncLocalStorage transaction context behind @Transactional
+│       ├── http/                            # exception filter, validation factory, QueryDto, @Public, docs
+│       └── logger/
+└── modules/
+    └── <feature>/                           # one vertical slice
+        ├── index.ts                         # PUBLIC API: the only file other modules may import
+        ├── <feature>.module.ts              # wiring: use cases + repositories (private) + controller
+        ├── domain/
+        │   ├── <feature>.model.ts           # entity with its business rules (pure TS)
+        │   └── repositories/                # ports: abstract classes (they are also the DI token)
+        ├── application/                     # one @Injectable() class per use case
+        └── infrastructure/
+            ├── http/                        # controller + DTOs (class-validator, implement the use case input)
+            └── persistence/                 # TypeORM entity + repositories/typeorm-*.repository.ts
 ```
 
-### Module Structure (e.g., `src/modules/user`)
-
-Each module follows the Hexagonal pattern strictly:
+## Dependency rules
 
 ```text
-src/modules/user/
-├── domain/                  # The INNERMOST layer (No external dependencies)
-│   ├── models/              # Pure Domain Entities (e.g., User Model)
-│   ├── ports/               # Interfaces defining contracts for Infrastructure (e.g., UserRepositoryPort)
-│   └── exceptions/          # Domain-specific exceptions
-│
-├── application/             # The APPLICATION layer (Depends on Domain)
-│   ├── use-cases/           # Application Services (e.g., CreateUserUseCase)
-│   └── interfaces/          # Application-level interfaces
-│
-└── infrastructure/          # The OUTERMOST layer (Adapters)
-    ├── http/                # Driving Adapters (Controllers, DTOs)
-    └── persistence/         # Driven Adapters (Repositories, TypeORM Entities)
+infrastructure ──► application ──► domain
+      │                 │             │
+      └─────────────────┴─────────────┴──► shared (same layer or lower) + shared/utils
 ```
 
----
+1. **No circular imports** — anywhere.
+2. **`shared/` never imports `modules/`.** What modules share (e.g. the authenticated user) lives in `shared/domain`.
+3. **Domain is pure**: only its own domain, `shared/domain` and `shared/utils`. No Nest, TypeORM or class-validator.
+4. **Application never imports infrastructure** (its own or shared). It talks to ports. `@Injectable()` and `@Transactional()` are accepted as pragmatic exceptions (they are metadata, not infrastructure).
+5. **Modules talk only through `modules/<name>/index.ts`.**
+6. **Modules export only use cases.** Repositories are private to their module — never in `exports` nor in `index.ts`. Nobody can write into another module's tables skipping its rules.
+7. **Each module owns its repositories.** There is no global repositories module. A module may have several repositories per entity when it needs them (e.g. `UserRepository` for writes, `UserSearchRepository` for complex listings) — don't create them in advance.
+8. **Dependencies between modules go one way** and are listed here:
+   - `auth → user` (login and refresh use `FindUserByEmailUseCase` / `FindUserByIdUseCase`).
 
-## 3. Detailed Layer Analysis
+## Conventions
 
-### A. Domain Layer (`src/modules/*/domain`)
+| Thing           | Where / how                                                                   |
+| :-------------- | :---------------------------------------------------------------------------- |
+| Port            | `domain/repositories/<x>.repository.ts`: `export abstract class XRepository`   |
+| Adapter         | `infrastructure/persistence/repositories/typeorm-<x>.repository.ts`, mapping (`toDomain`/`toEntity`) as private methods |
+| Binding         | `{ provide: XRepository, useClass: TypeOrmXRepository }` in `<x>.module.ts`    |
+| Use case        | `application/<verb>-<x>.use-case.ts`, `@Injectable()`, one public `execute()` |
+| Use case input  | `export interface CreateXInput` in the use case file; the DTO `implements` it |
+| Errors          | `DomainError` (rules) → 400 · `ApplicationError` → 400 · `NotFoundError` → 404 · DB constraint errors → 409/400 (mapped once in `all-exceptions.filter.ts`) |
+| Transactions    | `@Transactional()` on a use case method; repositories get the manager from `DbTransactionContext` |
+| Current user    | `AuthGuard` stores the `AuthUser` in nestjs-cls (`AUTH_USER_CONTEXT_KEY`); audit columns read it |
+| Public route    | `@Public()` on the controller or handler (every route needs a token by default) |
+| Files           | kebab-case: `create-user.use-case.ts`, `user.repository.ts`, `user.entity.ts` |
 
-- **Purpose**: Represents the business concepts and rules.
-- **Contents**:
-  - **Models**: Plain TypeScript classes acting as entities. They should **not** have database decorators (like `@Entity` or `@Column`) to keep them pure.
-  - **Ports**: Interfaces that define _how_ the application interacts with external tools (like databases). The Domain _defines_ the port, but the Infrastructure _implements_ it.
-- **Rules**: DEPENDS ON NOTHING.
+## Adding a feature
 
-### B. Application Layer (`src/modules/*/application`)
+```bash
+pnpm generate:module product-category
+```
 
-- **Purpose**: Implements the specific actions a user can perform.
-- **Contents**:
-  - **Use Cases**: Classes containing the logic for a specific operation (e.g., `CreateUserUseCase`). They receive input, interact with the Domain, and use Ports to save/retrieve data.
-- **Rules**: Depends only on **Domain**.
+Creates a working CRUD slice following everything above and registers it in `src/modules.ts`.
+Then: add fields to the model/entity/DTO, run `pnpm migration:generate <Name>`, and if another module needs it, export the use case from `<x>.module.ts` **and** `index.ts`.
 
-### C. Infrastructure Layer (`src/modules/*/infrastructure`)
+## Testing
 
-- **Purpose**: Provides the concrete implementations for the application to work with the real world.
-- **Contents**:
-  - **HTTP**: NestJS Controllers and DTOs (Data Transfer Objects). They handle incoming network requests and translate them into Use Case calls.
-  - **Persistence**:
-    - **Repositories**: Implementation of the Domain Ports (e.g., `TypeOrmUserRepository` implementing `UserRepositoryPort`).
-    - **Entities**: Database-specific schemas (TypeORM classes).
-    - **Mappers**: Functions to convert between Domain Models and Persistence Entities.
-- **Rules**: Depends on **Domain** and **Application**.
-
----
-
-## 4. Shared Kernel (`src/shared`)
-
-Code that is truly common across multiple modules lives here.
-
-- `src/shared/domain`: Base classes for entities, value objects, or common domain logic.
-- `src/shared/infrastructure`: Common technical implementations (e.g., Database configuration, generic repository implementation).
-
----
-
-## 5. Review Findings & Observations
-
-During the review of the "base" repository structure, the following inconsistencies (typos) were found. Fixing these is recommended to ensure a clean base for future projects.
-
-1.  **Directory Name Typo**: `src/modules/*/infrastucture`
-    - **Current**: `infrastucture` (missing 'r')
-    - **Correct**: `infrastructure`
-2.  **Directory Name Typo**: `src/modules/*/infrastucture/persistence/respositories`
-    - **Current**: `respositories` (extra 's')
-    - **Correct**: `repositories`
-3.  **Directory Name Typo**: `src/shared/infrastructure/persistent/postgress`
-    - **Current**: `postgress` (extra 's')
-    - **Correct**: `postgres` (or `postgresql`)
+- **Use cases**: plain unit tests with the port mocked — no Nest, no DB (`test/modules/user/update-user.use-case.spec.ts`).
+- **Repositories**: unit tests with TypeORM mocked, or integration tests (`*.int-spec.ts`) against Postgres.
+- `pnpm test` · `pnpm test:int` (needs `base-db-test` from `compose.local.yml`) · `pnpm lint:deps`.

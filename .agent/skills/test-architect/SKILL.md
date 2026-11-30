@@ -31,7 +31,7 @@ You must mirror the `src` structure into the `test` directory.
 | Source File Location                            | Test File Location                                        | Type of Test              |
 | :---------------------------------------------- | :-------------------------------------------------------- | :------------------------ |
 | `src/modules/X/domain/models/Y.ts`              | `test/modules/X/domain/models/Y.spec.ts`                  | **Unit** (Pure TS)        |
-| `src/modules/X/application/use-cases/Y.ts`      | `test/modules/X/application/use-cases/Y.spec.ts`          | **Unit** (Mocked Deps)    |
+| `src/modules/X/application/Y.use-case.ts`      | `test/modules/X/Y.use-case.spec.ts`          | **Unit** (Mocked Deps)    |
 | `src/modules/X/infrastructure/persistence/Y.ts` | `test/modules/X/infrastructure/persistence/Y.int-spec.ts` | **Integration** (Real DB) |
 
 ---
@@ -48,7 +48,7 @@ _Target: `domain/models/*`_
 
 ### 2. Application Layer (Use Case Tests)
 
-_Target: `application/use-cases/*`_
+_Target: `application/*.use-case.ts`_
 
 - **Focus**: Orchestration logic.
 - **Mocking**: You **MUST** mock the Domain Ports (Repositories/Interfaces). NEVER import the real Repository implementation here.
@@ -66,7 +66,7 @@ _Target: `infrastructure/persistence/repositories/*`_
 - **Structure**:
 
 ```typescript
-import { TestIntegrationUtils } from '@/test/utils/test-integration.utils';
+import { TestIntegrationUtils } from '../../utils/test-integration.utils';
 
 describe('User Repository Integration', () => {
   let module: TestingModule;
@@ -103,11 +103,11 @@ When the user provides a module code or structure:
 
 ### Example Output Format
 
-#### 1. 📄 Use Case Test: `test/modules/users/application/use-cases/create-user.use-case.spec.ts`
+#### 1. 📄 Use Case Test: `test/modules/user/create-user.use-case.spec.ts`
 
 ```typescript
 import { Test, TestingModule } from '@nestjs/testing';
-import { CreateUserUseCase } from '@/src/modules/users/application/use-cases/create-user.use-case';
+import { CreateUserUseCase } from '@/src/modules/user/application/create-user.use-case';
 import { USER_REPOSITORY_PORT } from '@/src/modules/users/domain/ports/user.repository.port';
 
 // 1. Easy to modify Mock Data
@@ -143,7 +143,7 @@ describe('CreateUserUseCase', () => {
 #### 2. 🛡️ Database Integration: `test/modules/users/infrastructure/persistence/repositories/user.repository.int-spec.ts`
 
 ```typescript
-import { TestIntegrationUtils } from '@/test/utils/test-integration.utils';
+import { TestIntegrationUtils } from '../../utils/test-integration.utils';
 // ... imports
 
 describe('UserPostgresRepository', () => {

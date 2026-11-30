@@ -1,6 +1,7 @@
 import { IsString, IsNotEmpty } from 'class-validator';
+import { LoginInput } from '../../../application/login.use-case';
 
-export class LoginAuthDto {
+export class LoginDto implements LoginInput {
   @IsString()
   @IsNotEmpty()
   email: string;

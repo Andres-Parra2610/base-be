@@ -1,12 +1,15 @@
 import { Module } from '@nestjs/common';
-import { AuthController } from './infrastucture/http/auth.controller';
-import { authUseCaseProviders } from './providers/auth-usecase.providers';
-import { UserModule } from '../user/user.module';
-import { JwtTokenService } from './infrastucture/services/token.service';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { env } from '@/src/config/env';
-import { APP_GUARD } from '@nestjs/core';
-import { AuthGuard } from '@/src/core/guards/auth.guard';
+import { UserModule } from '@/src/modules/user';
+import { AuthController } from './infrastructure/http/auth.controller';
+import { AuthGuard } from './infrastructure/http/auth.guard';
+import { JwtTokenService } from './infrastructure/jwt-token.service';
+import { TokenService } from './application/token.service';
+import { LoginUseCase } from './application/login.use-case';
+import { RefreshTokenUseCase } from './application/refresh-token.use-case';
+
 @Module({
   imports: [
     UserModule,
@@ -15,18 +18,12 @@ import { AuthGuard } from '@/src/core/guards/auth.guard';
       signOptions: { expiresIn: '7d' },
     }),
   ],
-  providers: [
-    {
-      provide: 'TokenService',
-      useClass: JwtTokenService,
-    },
-    {
-      provide: APP_GUARD,
-      useClass: AuthGuard,
-    },
-    ...authUseCaseProviders,
-  ],
   controllers: [AuthController],
-  exports: [...authUseCaseProviders],
+  providers: [
+    { provide: TokenService, useClass: JwtTokenService },
+    { provide: APP_GUARD, useClass: AuthGuard },
+    LoginUseCase,
+    RefreshTokenUseCase,
+  ],
 })
 export class AuthModule {}

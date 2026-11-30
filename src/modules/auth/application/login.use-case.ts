@@ -1,44 +1,44 @@
-import { ITokenPort } from '../ports/token.port';
-import { UserModel } from '@/src/modules/user/domain/models/user.model';
-import { ILogin } from '../interfaces/login.interface';
-import { FindUserByEmailUseCase } from '@/src/modules/user/application/use-cases/find-by-email.usecase';
-import { comparePassword } from '@/src/utils/hashes/hash-password';
-import { ApplicationError } from '@/src/utils/errors/application.error';
+import { Injectable } from '@nestjs/common';
+import { ApplicationError } from '@/src/shared/application/errors';
+import { comparePassword } from '@/src/shared/utils/hash-password';
+import { FindUserByEmailUseCase, UserModel } from '@/src/modules/user';
+import { TokenService } from './token.service';
 
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+// What the API returns about the user: data only, never the password hash
+export type PublicUser = Omit<UserModel, 'password' | 'cloneWith' | 'toObject'>;
+
+export interface AuthResult {
+  token: string;
+  refreshToken: string;
+  user: PublicUser;
+}
+
+@Injectable()
 export class LoginUseCase {
   constructor(
-    private readonly repository: ITokenPort,
-    private readonly findUserByEmailUseCase: FindUserByEmailUseCase,
+    private readonly tokenService: TokenService,
+    private readonly findUserByEmail: FindUserByEmailUseCase,
   ) {}
 
-  async execute(dto: ILogin): Promise<{ token: string; refreshToken: string; user: UserModel }> {
-    const user = await this.findUserByEmailUseCase.execute(dto.email, { withPassword: true });
-    if (!user) {
+  async execute(input: LoginInput): Promise<AuthResult> {
+    const user = await this.findUserByEmail.execute(input.email, { withPassword: true });
+    const isPasswordValid =
+      user?.password && (await comparePassword(input.password, user.password));
+    if (!user || !isPasswordValid) {
       throw new ApplicationError('Usuario o contraseña incorrecta');
     }
 
-    const isPasswordValid = await comparePassword(dto.password, user.password!);
-    if (!isPasswordValid) {
-      throw new ApplicationError('Usuario o contraseña incorrecta');
-    }
-
-    const token = this.repository.generateToken({
-      id: user.id,
-      email: user.email,
-    });
-
-    const refreshToken = this.repository.generateRefreshToken({
-      id: user.id,
-      email: user.email,
-    });
-
+    const { password: _passwordHash, ...publicUser } = user;
+    const authUser = { id: user.id, email: user.email };
     return {
-      token,
-      refreshToken,
-      user: {
-        ...user,
-        password: undefined,
-      } as UserModel,
+      token: this.tokenService.generateToken(authUser),
+      refreshToken: this.tokenService.generateRefreshToken(authUser),
+      user: publicUser,
     };
   }
 }

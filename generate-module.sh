@@ -1,6 +1,6 @@
 #!/bin/bash
-
-# Exit on error
+# Generates a working CRUD vertical slice that follows ARCHITECTURE.md
+# Usage: pnpm generate:module <module-name>   (kebab-case, singular: product, product-category)
 set -e
 
 if [ -z "$1" ]; then
@@ -9,419 +9,346 @@ if [ -z "$1" ]; then
   exit 1
 fi
 
-MODULE_NAME=$1
+NAME=$1
+if ! [[ "$NAME" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]]; then
+  echo "Module name must be kebab-case (e.g. product-category)"
+  exit 1
+fi
 
-# Convert MODULE_NAME (kebab-case) to PascalCase and camelCase
-# MacOS compatible sed/awk usage
-PASCAL_CASE=$(echo "$MODULE_NAME" | awk -F'-' '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2)}1' OFS='')
-CAMEL_CASE=$(echo "$MODULE_NAME" | awk -F'-' '{printf $1; for(i=2;i<=NF;i++) printf toupper(substr($i,1,1)) substr($i,2); print ""}')
+PASCAL=$(echo "$NAME" | awk -F'-' '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2)}1' OFS='')
+SNAKE=$(echo "$NAME" | tr '-' '_')
+DIR="src/modules/$NAME"
 
-BASE_DIR="src/modules/$MODULE_NAME"
+if [ -d "$DIR" ]; then
+  echo "Module $DIR already exists"
+  exit 1
+fi
 
-echo "Generating module: $MODULE_NAME"
-echo "PascalCase: $PASCAL_CASE"
-echo "camelCase: $CAMEL_CASE"
+echo "Generating module $NAME ($PASCAL) in $DIR"
+mkdir -p "$DIR/domain/repositories" "$DIR/application" \
+  "$DIR/infrastructure/http/dto" "$DIR/infrastructure/persistence/repositories"
 
-# Create Directory Structure (Note: intentional typos 'infrastucture' and 'respositories' to match project)
-mkdir -p "$BASE_DIR/application/interfaces"
-mkdir -p "$BASE_DIR/application/use-cases"
-mkdir -p "$BASE_DIR/domain/exceptions"
-mkdir -p "$BASE_DIR/domain/models"
-mkdir -p "$BASE_DIR/domain/ports"
-mkdir -p "$BASE_DIR/infrastucture/http/dto"
-mkdir -p "$BASE_DIR/infrastucture/persistence/entities"
-mkdir -p "$BASE_DIR/infrastucture/persistence/mappers"
-mkdir -p "$BASE_DIR/infrastucture/persistence/respositories"
-mkdir -p "$BASE_DIR/providers"
+# ---------------------------------------------------------------- domain
+cat > "$DIR/domain/$NAME.model.ts" <<EOL
+import { BaseModel, BaseModelParams } from '@/src/shared/domain/base.model';
+import { DomainError } from '@/src/shared/domain/domain.error';
 
-# ==========================================
-# DOMAIN LAYER
-# ==========================================
-
-# 1. Model
-cat > "$BASE_DIR/domain/models/$MODULE_NAME.model.ts" <<EOL
-import { BaseModel, BaseModelParams } from '@/shared/domain/models/base.model';
-
-export interface ${PASCAL_CASE}ModelParams extends BaseModelParams {
-  // Add properties here
+export interface ${PASCAL}ModelParams extends BaseModelParams {
   name: string;
 }
 
-export class ${PASCAL_CASE}Model extends BaseModel<${PASCAL_CASE}ModelParams> {
+export class ${PASCAL}Model extends BaseModel<${PASCAL}ModelParams> {
   name: string;
 
-  constructor(params: ${PASCAL_CASE}ModelParams) {
+  constructor(params: ${PASCAL}ModelParams) {
     super(params);
+    // Business rules live here
+    if (!params.name.trim()) throw new DomainError('El nombre es obligatorio');
     this.name = params.name;
   }
 }
 EOL
 
-# 2. Port (Repository Interface)
-cat > "$BASE_DIR/domain/ports/$MODULE_NAME-repository.port.ts" <<EOL
-import { IBaseRepository } from '@/shared/domain/ports/base-repository.port';
-import { ${PASCAL_CASE}Model } from '../models/$MODULE_NAME.model';
+cat > "$DIR/domain/repositories/$NAME.repository.ts" <<EOL
+import { Page, PageQuery } from '@/src/shared/domain/pagination';
+import { ${PASCAL}Model } from '../$NAME.model';
 
-export interface I${PASCAL_CASE}Repository extends IBaseRepository<${PASCAL_CASE}Model> {}
-EOL
-
-# ==========================================
-# APPLICATION LAYER
-# ==========================================
-
-# 3. Interfaces
-cat > "$BASE_DIR/application/interfaces/create-$MODULE_NAME.interface.ts" <<EOL
-export interface ICreate${PASCAL_CASE} {
-  name: string;
+// Port: an abstract class (not an interface) so it doubles as the Nest DI token
+export abstract class ${PASCAL}Repository {
+  abstract create(entity: ${PASCAL}Model): Promise<${PASCAL}Model>;
+  abstract update(entity: ${PASCAL}Model): Promise<${PASCAL}Model>;
+  /** Soft delete */
+  abstract delete(id: string): Promise<void>;
+  abstract findById(id: string): Promise<${PASCAL}Model | null>;
+  abstract findAll(query: PageQuery): Promise<Page<${PASCAL}Model>>;
 }
 EOL
 
-cat > "$BASE_DIR/application/interfaces/update-$MODULE_NAME.interface.ts" <<EOL
-import { ICreate${PASCAL_CASE} } from './create-$MODULE_NAME.interface';
+# ----------------------------------------------------------- application
+cat > "$DIR/application/create-$NAME.use-case.ts" <<EOL
+import { Injectable } from '@nestjs/common';
+import { generateUuidV4 } from '@/src/shared/utils/generate-uuid';
+import { ${PASCAL}Model } from '../domain/$NAME.model';
+import { ${PASCAL}Repository } from '../domain/repositories/$NAME.repository';
 
-export interface IUpdate${PASCAL_CASE} extends Partial<ICreate${PASCAL_CASE}> {}
-EOL
+export interface Create${PASCAL}Input {
+  name: string;
+}
 
-# 4. Use Cases
-# Create
-cat > "$BASE_DIR/application/use-cases/create-$MODULE_NAME.usecase.ts" <<EOL
-import { I${PASCAL_CASE}Repository } from '../../domain/ports/$MODULE_NAME-repository.port';
-import { ICreate${PASCAL_CASE} } from '../interfaces/create-$MODULE_NAME.interface';
-import { ${PASCAL_CASE}Model } from '../../domain/models/$MODULE_NAME.model';
-import { generateUuidV4 } from '@/src/utils/uuid/generate-uuid';
+@Injectable()
+export class Create${PASCAL}UseCase {
+  constructor(private readonly repository: ${PASCAL}Repository) {}
 
-export class Create${PASCAL_CASE}UseCase {
-  constructor(private readonly repository: I${PASCAL_CASE}Repository) {}
-
-  async execute(dto: ICreate${PASCAL_CASE}): Promise<${PASCAL_CASE}Model> {
-    const entity = new ${PASCAL_CASE}Model({
-      id: generateUuidV4(),
-      name: dto.name,
-    });
-    return this.repository.create(entity);
+  execute(input: Create${PASCAL}Input): Promise<${PASCAL}Model> {
+    return this.repository.create(new ${PASCAL}Model({ id: generateUuidV4(), ...input }));
   }
 }
 EOL
 
-# Find All
-cat > "$BASE_DIR/application/use-cases/find-all-$MODULE_NAME.usecase.ts" <<EOL
-import { I${PASCAL_CASE}Repository } from '../../domain/ports/$MODULE_NAME-repository.port';
-import { QueryDto } from '@/src/utils/dto/pagination.dto';
-import { PaginationResponse } from '@/src/shared/infrastructure/types/pagination.type';
-import { ${PASCAL_CASE}Model } from '../../domain/models/$MODULE_NAME.model';
+cat > "$DIR/application/find-$NAME-by-id.use-case.ts" <<EOL
+import { Injectable } from '@nestjs/common';
+import { NotFoundError } from '@/src/shared/application/errors';
+import { ${PASCAL}Model } from '../domain/$NAME.model';
+import { ${PASCAL}Repository } from '../domain/repositories/$NAME.repository';
 
-export class FindAll${PASCAL_CASE}UseCase {
-  constructor(private readonly repository: I${PASCAL_CASE}Repository) {}
+@Injectable()
+export class Find${PASCAL}ByIdUseCase {
+  constructor(private readonly repository: ${PASCAL}Repository) {}
 
-  async execute(query: QueryDto): Promise<PaginationResponse<${PASCAL_CASE}Model>> {
+  async execute(id: string): Promise<${PASCAL}Model> {
+    const entity = await this.repository.findById(id);
+    if (!entity) throw new NotFoundError('${PASCAL} no encontrado');
+    return entity;
+  }
+}
+EOL
+
+cat > "$DIR/application/find-all-$NAME.use-case.ts" <<EOL
+import { Injectable } from '@nestjs/common';
+import { Page, PageQuery } from '@/src/shared/domain/pagination';
+import { ${PASCAL}Model } from '../domain/$NAME.model';
+import { ${PASCAL}Repository } from '../domain/repositories/$NAME.repository';
+
+@Injectable()
+export class FindAll${PASCAL}UseCase {
+  constructor(private readonly repository: ${PASCAL}Repository) {}
+
+  execute(query: PageQuery): Promise<Page<${PASCAL}Model>> {
     return this.repository.findAll(query);
   }
 }
 EOL
 
-# Find One
-cat > "$BASE_DIR/application/use-cases/find-one-$MODULE_NAME.usecase.ts" <<EOL
-import { I${PASCAL_CASE}Repository } from '../../domain/ports/$MODULE_NAME-repository.port';
-import { ${PASCAL_CASE}Model } from '../../domain/models/$MODULE_NAME.model';
+cat > "$DIR/application/update-$NAME.use-case.ts" <<EOL
+import { Injectable } from '@nestjs/common';
+import { ${PASCAL}Model } from '../domain/$NAME.model';
+import { ${PASCAL}Repository } from '../domain/repositories/$NAME.repository';
+import { Create${PASCAL}Input } from './create-$NAME.use-case';
+import { Find${PASCAL}ByIdUseCase } from './find-$NAME-by-id.use-case';
 
-export class FindOne${PASCAL_CASE}UseCase {
-  constructor(private readonly repository: I${PASCAL_CASE}Repository) {}
+export type Update${PASCAL}Input = Partial<Create${PASCAL}Input>;
 
-  async execute(id: string): Promise<${PASCAL_CASE}Model | null> {
-    return this.repository.findById(id);
+@Injectable()
+export class Update${PASCAL}UseCase {
+  constructor(
+    private readonly repository: ${PASCAL}Repository,
+    private readonly findById: Find${PASCAL}ByIdUseCase,
+  ) {}
+
+  async execute(id: string, input: Update${PASCAL}Input): Promise<${PASCAL}Model> {
+    const entity = await this.findById.execute(id);
+    return this.repository.update(entity.cloneWith(input));
   }
 }
 EOL
 
-# Update
-cat > "$BASE_DIR/application/use-cases/update-$MODULE_NAME.usecase.ts" <<EOL
-import { I${PASCAL_CASE}Repository } from '../../domain/ports/$MODULE_NAME-repository.port';
-import { IUpdate${PASCAL_CASE} } from '../interfaces/update-$MODULE_NAME.interface';
-import { ${PASCAL_CASE}Model } from '../../domain/models/$MODULE_NAME.model';
-import { ApplicationError } from '@/src/utils/errors/application.error';
+cat > "$DIR/application/delete-$NAME.use-case.ts" <<EOL
+import { Injectable } from '@nestjs/common';
+import { ${PASCAL}Repository } from '../domain/repositories/$NAME.repository';
+import { Find${PASCAL}ByIdUseCase } from './find-$NAME-by-id.use-case';
 
-export class Update${PASCAL_CASE}UseCase {
-  constructor(private readonly repository: I${PASCAL_CASE}Repository) {}
-
-  async execute(input: IUpdate${PASCAL_CASE} & { id: string }): Promise<${PASCAL_CASE}Model | null> {
-    const { id, ...params } = input;
-    const entity = await this.repository.findById(id);
-    if (!entity) {
-      throw new ApplicationError('Entity not found');
-    }
-    const updatedEntity = entity.cloneWith(params);
-    return this.repository.update(updatedEntity);
-  }
-}
-EOL
-
-# Delete
-cat > "$BASE_DIR/application/use-cases/delete-$MODULE_NAME.usecase.ts" <<EOL
-import { I${PASCAL_CASE}Repository } from '../../domain/ports/$MODULE_NAME-repository.port';
-
-export class Delete${PASCAL_CASE}UseCase {
-  constructor(private readonly repository: I${PASCAL_CASE}Repository) {}
+@Injectable()
+export class Delete${PASCAL}UseCase {
+  constructor(
+    private readonly repository: ${PASCAL}Repository,
+    private readonly findById: Find${PASCAL}ByIdUseCase,
+  ) {}
 
   async execute(id: string): Promise<void> {
-    return this.repository.delete(id);
+    await this.findById.execute(id); // throws NotFoundError
+    await this.repository.delete(id);
   }
 }
 EOL
 
-# ==========================================
-# INFRASTRUCTURE LAYER
-# ==========================================
+# -------------------------------------------------------- infrastructure
+cat > "$DIR/infrastructure/persistence/$NAME.entity.ts" <<EOL
+import { Column, Entity } from 'typeorm';
+import { BaseEntity } from '@/src/shared/infrastructure/database/base.entity';
 
-# 5. DTOs
-cat > "$BASE_DIR/infrastucture/http/dto/create-$MODULE_NAME.dto.ts" <<EOL
-import { IsString, IsNotEmpty } from 'class-validator';
-import { ICreate${PASCAL_CASE} } from '../../../application/interfaces/create-$MODULE_NAME.interface';
+@Entity({ name: '${SNAKE}' })
+export class ${PASCAL}Entity extends BaseEntity {
+  @Column()
+  name: string;
+}
+EOL
 
-export class Create${PASCAL_CASE}Dto {
+cat > "$DIR/infrastructure/persistence/repositories/typeorm-$NAME.repository.ts" <<EOL
+import { Injectable } from '@nestjs/common';
+import { Repository } from 'typeorm';
+import { Page, PageQuery } from '@/src/shared/domain/pagination';
+import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
+import { TypeOrmQueryHelper } from '@/src/shared/infrastructure/database/typeorm-query.helper';
+import { ${PASCAL}Model } from '../../../domain/$NAME.model';
+import { ${PASCAL}Repository } from '../../../domain/repositories/$NAME.repository';
+import { ${PASCAL}Entity } from '../$NAME.entity';
+
+const ALLOWED_FILTERS = ['name'];
+const ALLOWED_SORT = ['createdAt', 'name'];
+
+@Injectable()
+export class TypeOrm${PASCAL}Repository implements ${PASCAL}Repository {
+  constructor(private readonly transactionContext: DbTransactionContext) {}
+
+  // Resolved per call so queries join the active @Transactional transaction, if any
+  private get repository(): Repository<${PASCAL}Entity> {
+    return this.transactionContext.getEntityManager().getRepository(${PASCAL}Entity);
+  }
+
+  async create(entity: ${PASCAL}Model): Promise<${PASCAL}Model> {
+    return this.toDomain(await this.repository.save(this.toEntity(entity)));
+  }
+
+  async update(entity: ${PASCAL}Model): Promise<${PASCAL}Model> {
+    return this.toDomain(await this.repository.save(this.toEntity(entity)));
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.repository.softDelete(id);
+  }
+
+  async findById(id: string): Promise<${PASCAL}Model | null> {
+    const entity = await this.repository.findOne({ where: { id } });
+    return entity && this.toDomain(entity);
+  }
+
+  async findAll(query: PageQuery): Promise<Page<${PASCAL}Model>> {
+    const queryBuilder = TypeOrmQueryHelper.applyRequest(
+      this.repository.createQueryBuilder('${SNAKE}'),
+      query,
+      ALLOWED_FILTERS,
+      ALLOWED_SORT,
+    );
+    const [entities, total] = await queryBuilder.getManyAndCount();
+    return {
+      data: entities.map((entity) => this.toDomain(entity)),
+      total,
+      page: query.page,
+      limit: query.limit,
+    };
+  }
+
+  private toDomain(entity: ${PASCAL}Entity): ${PASCAL}Model {
+    return new ${PASCAL}Model({ ...entity });
+  }
+
+  private toEntity(model: ${PASCAL}Model): ${PASCAL}Entity {
+    return Object.assign(new ${PASCAL}Entity(), model);
+  }
+}
+EOL
+
+cat > "$DIR/infrastructure/http/dto/create-$NAME.dto.ts" <<EOL
+import { IsNotEmpty, IsString } from 'class-validator';
+import { Create${PASCAL}Input } from '../../../application/create-$NAME.use-case';
+
+export class Create${PASCAL}Dto implements Create${PASCAL}Input {
   @IsString()
   @IsNotEmpty()
   name: string;
 }
 EOL
 
-cat > "$BASE_DIR/infrastucture/http/dto/update-$MODULE_NAME.dto.ts" <<EOL
+cat > "$DIR/infrastructure/http/dto/update-$NAME.dto.ts" <<EOL
 import { PartialType } from '@nestjs/mapped-types';
-import { Create${PASCAL_CASE}Dto } from './create-$MODULE_NAME.dto';
-import { IUpdate${PASCAL_CASE} } from '../../../application/interfaces/update-$MODULE_NAME.interface';
+import { Create${PASCAL}Dto } from './create-$NAME.dto';
 
-export class Update${PASCAL_CASE}Dto extends PartialType(Create${PASCAL_CASE}Dto) {}
+export class Update${PASCAL}Dto extends PartialType(Create${PASCAL}Dto) {}
 EOL
 
-# 6. TypeORM Entity
-cat > "$BASE_DIR/infrastucture/persistence/entities/$MODULE_NAME.entity.ts" <<EOL
-import { Entity, Column } from 'typeorm';
-import { BaseEntity } from '@/src/shared/infrastructure/persistent/typeorm/entity/base-entity';
-
-@Entity('${CAMEL_CASE}s')
-export class ${PASCAL_CASE}Entity extends BaseEntity {
-  @Column()
-  name: string;
-}
-EOL
-
-# 7. Mapper
-cat > "$BASE_DIR/infrastucture/persistence/mappers/$MODULE_NAME.mapper.ts" <<EOL
-import { ${PASCAL_CASE}Model } from '../../../domain/models/$MODULE_NAME.model';
-import { ${PASCAL_CASE}Entity } from '../entities/$MODULE_NAME.entity';
-
-export class ${PASCAL_CASE}Mapper {
-  static toDomain(entity: ${PASCAL_CASE}Entity): ${PASCAL_CASE}Model {
-    return new ${PASCAL_CASE}Model(entity);
-  }
-
-  static toPersistence(domain: ${PASCAL_CASE}Model): ${PASCAL_CASE}Entity {
-    const entity = new ${PASCAL_CASE}Entity();
-    Object.assign(entity, domain);
-    return entity;
-  }
-}
-EOL
-
-# 8. Repository Implementation
-cat > "$BASE_DIR/infrastucture/persistence/respositories/$MODULE_NAME.repository.ts" <<EOL
-import { Injectable } from '@nestjs/common';
-import { Repository } from 'typeorm';
-import { DbTransactionContext } from '@/src/shared/infrastructure/transactional/typeorm/transaction-context';
-import { I${PASCAL_CASE}Repository } from '../../../domain/ports/$MODULE_NAME-repository.port';
-import { ${PASCAL_CASE}Model } from '../../../domain/models/$MODULE_NAME.model';
-import { ${PASCAL_CASE}Entity } from '../entities/$MODULE_NAME.entity';
-import { PaginationResponse } from '@/src/shared/infrastructure/types/pagination.type';
-import { QueryDto } from '@/src/utils/dto/pagination.dto';
-
-@Injectable()
-export class ${PASCAL_CASE}Repository implements I${PASCAL_CASE}Repository {
-  constructor(private readonly transactionContext: DbTransactionContext) {}
-
-  private get repository(): Repository<${PASCAL_CASE}Entity> {
-    return this.transactionContext.getEntityManager().getRepository(${PASCAL_CASE}Entity);
-  }
-
-  create(entity: ${PASCAL_CASE}Model): Promise<${PASCAL_CASE}Model> {
-    throw new Error('Method not implemented.');
-  }
-
-  update(entity: ${PASCAL_CASE}Model): Promise<${PASCAL_CASE}Model> {
-    throw new Error('Method not implemented.');
-  }
-
-  delete(id: string, hard?: boolean): Promise<void> {
-    throw new Error('Method not implemented.');
-  }
-
-  findById(id: string): Promise<${PASCAL_CASE}Model | null> {
-    throw new Error('Method not implemented.');
-  }
-
-  findAll(queryDto: QueryDto): Promise<PaginationResponse<${PASCAL_CASE}Model>> {
-    throw new Error('Method not implemented.');
-  }
-}
-EOL
-
-# 9. Controller
-cat > "$BASE_DIR/infrastucture/http/$MODULE_NAME.controller.ts" <<EOL
+cat > "$DIR/infrastructure/http/$NAME.controller.ts" <<EOL
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { Create${PASCAL_CASE}UseCase } from '../../application/use-cases/create-$MODULE_NAME.usecase';
-import { FindAll${PASCAL_CASE}UseCase } from '../../application/use-cases/find-all-$MODULE_NAME.usecase';
-import { FindOne${PASCAL_CASE}UseCase } from '../../application/use-cases/find-one-$MODULE_NAME.usecase';
-import { Update${PASCAL_CASE}UseCase } from '../../application/use-cases/update-$MODULE_NAME.usecase';
-import { Delete${PASCAL_CASE}UseCase } from '../../application/use-cases/delete-$MODULE_NAME.usecase';
-import { Create${PASCAL_CASE}Dto } from './dto/create-$MODULE_NAME.dto';
-import { Update${PASCAL_CASE}Dto } from './dto/update-$MODULE_NAME.dto';
-import { QueryDto } from '@/src/utils/dto/pagination.dto';
+import { QueryDto } from '@/src/shared/infrastructure/http/query.dto';
+import { Create${PASCAL}UseCase } from '../../application/create-$NAME.use-case';
+import { FindAll${PASCAL}UseCase } from '../../application/find-all-$NAME.use-case';
+import { Find${PASCAL}ByIdUseCase } from '../../application/find-$NAME-by-id.use-case';
+import { Update${PASCAL}UseCase } from '../../application/update-$NAME.use-case';
+import { Delete${PASCAL}UseCase } from '../../application/delete-$NAME.use-case';
+import { Create${PASCAL}Dto } from './dto/create-$NAME.dto';
+import { Update${PASCAL}Dto } from './dto/update-$NAME.dto';
 
-@Controller('$MODULE_NAME')
-export class ${PASCAL_CASE}Controller {
+@Controller('$NAME')
+export class ${PASCAL}Controller {
   constructor(
-    private readonly createUseCase: Create${PASCAL_CASE}UseCase,
-    private readonly findAllUseCase: FindAll${PASCAL_CASE}UseCase,
-    private readonly findOneUseCase: FindOne${PASCAL_CASE}UseCase,
-    private readonly updateUseCase: Update${PASCAL_CASE}UseCase,
-    private readonly deleteUseCase: Delete${PASCAL_CASE}UseCase,
+    private readonly create${PASCAL}: Create${PASCAL}UseCase,
+    private readonly findAll${PASCAL}: FindAll${PASCAL}UseCase,
+    private readonly find${PASCAL}ById: Find${PASCAL}ByIdUseCase,
+    private readonly update${PASCAL}: Update${PASCAL}UseCase,
+    private readonly delete${PASCAL}: Delete${PASCAL}UseCase,
   ) {}
 
   @Post()
-  async create(@Body() dto: Create${PASCAL_CASE}Dto) {
-    return await this.createUseCase.execute(dto);
+  create(@Body() body: Create${PASCAL}Dto) {
+    return this.create${PASCAL}.execute(body);
   }
 
   @Get()
-  async findAll(@Query() query: QueryDto) {
-    return await this.findAllUseCase.execute(query);
+  findAll(@Query() query: QueryDto) {
+    return this.findAll${PASCAL}.execute(query);
   }
 
   @Get(':id')
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return await this.findOneUseCase.execute(id);
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.find${PASCAL}ById.execute(id);
   }
 
   @Put(':id')
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: Update${PASCAL_CASE}Dto) {
-    return await this.updateUseCase.execute({ ...dto, id });
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() body: Update${PASCAL}Dto) {
+    return this.update${PASCAL}.execute(id, body);
   }
 
   @Delete(':id')
-  async delete(@Param('id', ParseUUIDPipe) id: string) {
-    return await this.deleteUseCase.execute(id);
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.delete${PASCAL}.execute(id);
   }
 }
 EOL
 
-# ==========================================
-# WIRING
-# ==========================================
-
-# 10. Providers
-cat > "$BASE_DIR/providers/$MODULE_NAME-usecase.providers.ts" <<EOL
-import { Provider } from '@nestjs/common';
-import { Create${PASCAL_CASE}UseCase } from '../application/use-cases/create-$MODULE_NAME.usecase';
-import { FindAll${PASCAL_CASE}UseCase } from '../application/use-cases/find-all-$MODULE_NAME.usecase';
-import { FindOne${PASCAL_CASE}UseCase } from '../application/use-cases/find-one-$MODULE_NAME.usecase';
-import { Update${PASCAL_CASE}UseCase } from '../application/use-cases/update-$MODULE_NAME.usecase';
-import { Delete${PASCAL_CASE}UseCase } from '../application/use-cases/delete-$MODULE_NAME.usecase';
-
-export const ${CAMEL_CASE}UseCaseProviders: Provider[] = [
-  {
-    provide: Create${PASCAL_CASE}UseCase,
-    useFactory: (repo) => new Create${PASCAL_CASE}UseCase(repo),
-    inject: ['${PASCAL_CASE}Repository'],
-  },
-  {
-    provide: FindAll${PASCAL_CASE}UseCase,
-    useFactory: (repo) => new FindAll${PASCAL_CASE}UseCase(repo),
-    inject: ['${PASCAL_CASE}Repository'],
-  },
-  {
-    provide: FindOne${PASCAL_CASE}UseCase,
-    useFactory: (repo) => new FindOne${PASCAL_CASE}UseCase(repo),
-    inject: ['${PASCAL_CASE}Repository'],
-  },
-  {
-    provide: Update${PASCAL_CASE}UseCase,
-    useFactory: (repo) => new Update${PASCAL_CASE}UseCase(repo),
-    inject: ['${PASCAL_CASE}Repository'],
-  },
-  {
-    provide: Delete${PASCAL_CASE}UseCase,
-    useFactory: (repo) => new Delete${PASCAL_CASE}UseCase(repo),
-    inject: ['${PASCAL_CASE}Repository'],
-  },
-];
-EOL
-
-# 11. Module Definition
-cat > "$BASE_DIR/$MODULE_NAME.module.ts" <<EOL
+# ---------------------------------------------------------------- wiring
+cat > "$DIR/$NAME.module.ts" <<EOL
 import { Module } from '@nestjs/common';
-import { ${PASCAL_CASE}Controller } from './infrastucture/http/$MODULE_NAME.controller';
-import { ${CAMEL_CASE}UseCaseProviders } from './providers/$MODULE_NAME-usecase.providers';
+import { ${PASCAL}Controller } from './infrastructure/http/$NAME.controller';
+import { ${PASCAL}Repository } from './domain/repositories/$NAME.repository';
+import { TypeOrm${PASCAL}Repository } from './infrastructure/persistence/repositories/typeorm-$NAME.repository';
+import { Create${PASCAL}UseCase } from './application/create-$NAME.use-case';
+import { FindAll${PASCAL}UseCase } from './application/find-all-$NAME.use-case';
+import { Find${PASCAL}ByIdUseCase } from './application/find-$NAME-by-id.use-case';
+import { Update${PASCAL}UseCase } from './application/update-$NAME.use-case';
+import { Delete${PASCAL}UseCase } from './application/delete-$NAME.use-case';
 
 @Module({
-  providers: [...${CAMEL_CASE}UseCaseProviders],
-  controllers: [${PASCAL_CASE}Controller],
-  exports: [...${CAMEL_CASE}UseCaseProviders],
+  controllers: [${PASCAL}Controller],
+  providers: [
+    // Repositories are private to this module: never exported
+    { provide: ${PASCAL}Repository, useClass: TypeOrm${PASCAL}Repository },
+    Create${PASCAL}UseCase,
+    FindAll${PASCAL}UseCase,
+    Find${PASCAL}ByIdUseCase,
+    Update${PASCAL}UseCase,
+    Delete${PASCAL}UseCase,
+  ],
+  // Public API: add here (and to index.ts) only the use cases other modules need
+  exports: [],
 })
-export class ${PASCAL_CASE}Module {}
+export class ${PASCAL}Module {}
 EOL
 
-# ==========================================
-# AUTO-UPDATE REPOSITORIES MODULE
-# ==========================================
-REPO_MODULE_FILE="src/shared/infrastructure/repositories/repositories.module.ts"
+cat > "$DIR/index.ts" <<EOL
+// Public API of the $NAME module. Other modules import ONLY from here.
+export { ${PASCAL}Module } from './$NAME.module';
+EOL
 
-if [ -f "$REPO_MODULE_FILE" ]; then
-cat << 'EOF' > update-repo-module.js
-const fs = require('fs');
-const file = process.argv[2];
-const pascalCase = process.argv[3];
-const moduleName = process.argv[4];
+# Register the module in src/modules.ts (import + APP_MODULES entry)
+node -e '
+const fs = require("fs");
+const [file, pascal, name] = process.argv.slice(1);
+let source = fs.readFileSync(file, "utf8");
+const importLine = `import { ${pascal}Module } from "./modules/${name}";\n`;
+const lastImportEnd = source.indexOf("\n", source.lastIndexOf("import ")) + 1;
+source = source.slice(0, lastImportEnd) + importLine + source.slice(lastImportEnd);
+source = source.replace(/\n\];/, `\n  ${pascal}Module,\n];`);
+fs.writeFileSync(file, source);
+' src/modules.ts "$PASCAL" "$NAME"
 
-let content = fs.readFileSync(file, 'utf8');
-
-// 1. Add import after the last import
-const importStatement = `import { ${pascalCase}Repository } from '@/src/modules/${moduleName}/infrastucture/persistence/respositories/${moduleName}.repository';\n`;
-const lastImportIndex = content.lastIndexOf('import ');
-if (lastImportIndex !== -1) {
-  const lineEnd = content.indexOf('\n', lastImportIndex);
-  content = content.slice(0, lineEnd + 1) + importStatement + content.slice(lineEnd + 1);
-} else {
-  content = importStatement + content;
-}
-
-// 2. Add to providers
-const providerMatch = content.match(/providers:\s*\[([\s\S]*?)\]/);
-if (providerMatch) {
-  let innerProviders = providerMatch[1];
-  const newProvider = `\n    {\n      provide: '${pascalCase}Repository',\n      useClass: ${pascalCase}Repository,\n    },`;
-  // Trim end to safely insert without messing up closing bracket
-  innerProviders = innerProviders.replace(/\s+$/, '');
-  content = content.replace(providerMatch[0], `providers: [${innerProviders}${newProvider}\n  ]`);
-}
-
-// 3. Add to exports
-const exportMatch = content.match(/exports:\s*\[([\s\S]*?)\]/);
-if (exportMatch) {
-  let innerExports = exportMatch[1].trim();
-  if (innerExports.endsWith(',')) innerExports = innerExports.slice(0, -1);
-  const newExport = innerExports ? `${innerExports}, '${pascalCase}Repository'` : `'${pascalCase}Repository'`;
-  content = content.replace(exportMatch[0], `exports: [${newExport}]`);
-}
-
-fs.writeFileSync(file, content);
-EOF
-
-node update-repo-module.js "$REPO_MODULE_FILE" "$PASCAL_CASE" "$MODULE_NAME"
-rm update-repo-module.js
-echo "Successfully registered ${PASCAL_CASE}Repository in RepositoriesModule."
-else
-echo "Warning: $REPO_MODULE_FILE not found. Could not auto-register repository."
-fi
-
-npx prettier --write "$REPO_MODULE_FILE" > /dev/null 2>&1 || true
-
-echo "Module $MODULE_NAME generated successfully at $BASE_DIR"
-
+pnpm exec prettier --write "$DIR" src/modules.ts > /dev/null
+echo "Done: $DIR (registered in src/modules.ts)"

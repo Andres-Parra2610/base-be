@@ -1,9 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Repository, SelectQueryBuilder } from 'typeorm';
-import { DbTransactionContext } from '../../src/shared/infrastructure/transactional/typeorm/transaction-context';
-import { UserRepository } from '../../src/modules/user/infrastucture/persistence/respositories/user.repository';
-import { UserEntity } from '../../src/modules/user/infrastucture/persistence/entities/user.entity';
-import { FilterOperator, QueryDto } from '../../src/utils/dto/pagination.dto';
+import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
+import { TypeOrmUserRepository } from '@/src/modules/user/infrastructure/persistence/repositories/typeorm-user.repository';
+import { UserEntity } from '@/src/modules/user/infrastructure/persistence/user.entity';
+import { FilterOperator, PageQuery as QueryDto } from '@/src/shared/domain/pagination';
 
 // Mock Data matching the user's provided JSON
 const mockUsersData = [
@@ -33,8 +33,8 @@ const mockUsersData = [
   },
 ];
 
-describe('UserRepository', () => {
-  let repository: UserRepository;
+describe('TypeOrmUserRepository', () => {
+  let repository: TypeOrmUserRepository;
   let queryBuilder: SelectQueryBuilder<UserEntity>;
   let typeOrmRepository: Repository<UserEntity>;
 
@@ -60,7 +60,7 @@ describe('UserRepository', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
-        UserRepository,
+        TypeOrmUserRepository,
         {
           provide: DbTransactionContext,
           useValue: {
@@ -70,7 +70,7 @@ describe('UserRepository', () => {
       ],
     }).compile();
 
-    repository = module.get<UserRepository>(UserRepository);
+    repository = module.get(TypeOrmUserRepository);
     typeOrmRepository = mockRepo as unknown as Repository<UserEntity>;
   });
 
@@ -92,6 +92,13 @@ describe('UserRepository', () => {
         limit: undefined,
       });
       // Should verify mapping if necessary, but here checking array presence is enough
+    });
+
+    it('should treat a limit without page as the first page', async () => {
+      await repository.findAll({ limit: 5 });
+
+      expect(queryBuilder.skip).toHaveBeenCalledWith(0);
+      expect(queryBuilder.take).toHaveBeenCalledWith(5);
     });
 
     it('should apply pagination correctly', async () => {

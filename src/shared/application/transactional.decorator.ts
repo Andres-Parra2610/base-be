@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import { TransactionalOptions } from './transactional-options.type';
+import { TransactionalOptions } from '@/src/shared/application/transactional-options.type';
 
 export const TRANSACTIONAL_KEY = Symbol('TRANSACTIONAL_METHOD');
 

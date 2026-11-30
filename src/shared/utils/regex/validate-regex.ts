@@ -11,7 +11,7 @@ import {
   urlRegex,
   usernameRegex,
   uuidV4Regex,
-} from './validators.regex';
+} from '@/src/shared/utils/regex/validators.regex';
 
 const PATTERNS = {
   email: emailRegex,

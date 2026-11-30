@@ -1,20 +1,27 @@
-import { IUserRepository } from '../../domain/ports/user-repository.port';
-import { UserModel } from '../../domain/models/user.model';
-import { generateUuidV4 } from '@/src/utils/uuid/generate-uuid';
-import { hashPassword } from '@/src/utils/hashes/hash-password';
-import { ICreateUser } from '../interfaces/create-user.interface';
+import { Injectable } from '@nestjs/common';
+import { generateUuidV4 } from '@/src/shared/utils/generate-uuid';
+import { hashPassword } from '@/src/shared/utils/hash-password';
+import { UserModel } from '../domain/user.model';
+import { UserRepository } from '../domain/repositories/user.repository';
 
+export interface CreateUserInput {
+  fullName: string;
+  email: string;
+  password: string;
+}
+
+@Injectable()
 export class CreateUserUseCase {
-  constructor(private readonly userRepository: IUserRepository) {}
+  constructor(private readonly userRepository: UserRepository) {}
 
-  async execute(createUserDto: ICreateUser): Promise<UserModel> {
-    UserModel.validatePassword(createUserDto.password || '');
+  async execute(input: CreateUserInput): Promise<UserModel> {
+    UserModel.validatePassword(input.password);
 
     const user = new UserModel({
       id: generateUuidV4(),
-      fullName: createUserDto.fullName,
-      email: createUserDto.email,
-      password: hashPassword(createUserDto.password || ''),
+      fullName: input.fullName,
+      email: input.email,
+      password: hashPassword(input.password),
     });
 
     return this.userRepository.create(user);

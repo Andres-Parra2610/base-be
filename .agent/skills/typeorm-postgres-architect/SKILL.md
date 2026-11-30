@@ -30,7 +30,7 @@ When the user describes an entity or business rule, perform these two actions:
 
 ### Action 1: Generate the Entity
 
-- Use class `BaseEntity` from `@/src/shared/infrastructure/persistent/typeorm/entity/base-entity` you have to extends from this class.
+- Use class `BaseEntity` from `@/src/shared/infrastructure/database/base.entity` you have to extends from this class.
 - Use specific PostgreSQL types (e.g., `type: 'text'`, `type: 'jsonb'`, `type: 'decimal'`).
 - Apply TypeORM decorators (`@Entity`, `@Column`, `@Unique`, `@Check`, `@Index`).
 - **CRITICAL**: You must pass the **constraint name** as the first argument or the `name` property in the decorator.

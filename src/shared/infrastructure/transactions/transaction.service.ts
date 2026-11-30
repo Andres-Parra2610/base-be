@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { DbTransactionContext } from './transaction-context';
-import { TransactionalOptions } from '@/src/core/decorators/transactional-options.type';
+import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
+import { TransactionalOptions } from '@/src/shared/application/transactional-options.type';
 
 @Injectable()
 export class DbTransactionService {

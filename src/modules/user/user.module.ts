@@ -1,10 +1,27 @@
 import { Module } from '@nestjs/common';
-import { UserController } from './infrastucture/http/user.controller';
-import { userUseCaseProviders } from './providers/user-usecase.providers';
+import { UserController } from './infrastructure/http/user.controller';
+import { UserRepository } from './domain/repositories/user.repository';
+import { TypeOrmUserRepository } from './infrastructure/persistence/repositories/typeorm-user.repository';
+import { CreateUserUseCase } from './application/create-user.use-case';
+import { UpdateUserUseCase } from './application/update-user.use-case';
+import { DeleteUserUseCase } from './application/delete-user.use-case';
+import { FindUserByIdUseCase } from './application/find-user-by-id.use-case';
+import { FindUserByEmailUseCase } from './application/find-user-by-email.use-case';
+import { FindUsersUseCase } from './application/find-users.use-case';
 
 @Module({
-  providers: [...userUseCaseProviders],
   controllers: [UserController],
-  exports: [...userUseCaseProviders],
+  providers: [
+    // Repositories are private to this module: never exported
+    { provide: UserRepository, useClass: TypeOrmUserRepository },
+    CreateUserUseCase,
+    UpdateUserUseCase,
+    DeleteUserUseCase,
+    FindUserByIdUseCase,
+    FindUserByEmailUseCase,
+    FindUsersUseCase,
+  ],
+  // Public API: only the use cases other modules need (see index.ts)
+  exports: [FindUserByIdUseCase, FindUserByEmailUseCase],
 })
 export class UserModule {}

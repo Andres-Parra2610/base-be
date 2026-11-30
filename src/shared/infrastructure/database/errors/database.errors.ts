@@ -33,12 +33,3 @@ export class InvalidDataError extends DatabaseError {
     this.name = 'InvalidDataError';
   }
 }
-
-// 4. Error Desconocido (Ej: DB Down, Deadlock, Timeout) -> 500 Internal Server Error
-// Esta clase la instanciamos cuando el Mapper no sabe qué pasó
-export class UnknownDatabaseError extends DatabaseError {
-  constructor(originalError: unknown) {
-    super('Error de base de datos desconocido e inesperado', false, originalError);
-    this.name = 'UnknownDatabaseError';
-  }
-}

@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import * as joi from 'joi';
-import { LogLevel, VALID_LOG_LEVELS } from '@/src/core/logger/logger.types';
+import { LogLevel, VALID_LOG_LEVELS } from '@/src/shared/infrastructure/logger/log-level';
 
 interface Envs {
   NODE_ENV: string;

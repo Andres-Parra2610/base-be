@@ -1,6 +1,6 @@
-import { BaseModel, BaseModelParams } from '@/src/shared/domain/models/base.model';
-import { DomainError } from '@/src/utils/errors/domain.error';
-import { validateRegex } from '@/src/utils/regex/validatorHelper.regex';
+import { BaseModel, BaseModelParams } from '@/src/shared/domain/base.model';
+import { DomainError } from '@/src/shared/domain/domain.error';
+import { validateRegex } from '@/src/shared/utils/regex/validate-regex';
 
 export interface UserModelParams extends BaseModelParams {
   fullName: string;
@@ -12,7 +12,6 @@ export class UserModel extends BaseModel<UserModelParams> {
   fullName: string;
   email: string;
   password?: string;
-  isStaff: boolean;
 
   constructor(params: UserModelParams) {
     super(params);
@@ -26,13 +25,13 @@ export class UserModel extends BaseModel<UserModelParams> {
   }
 
   private validateEmail(email: string) {
-    const isValid = validateRegex(email, 'email');
-    if (isValid) throw new DomainError(isValid);
+    const errorMessage = validateRegex(email, 'email');
+    if (errorMessage) throw new DomainError(errorMessage);
   }
 
   private validateFullName(fullName: string) {
-    const isValid = validateRegex(fullName, 'fullName');
-    if (isValid) throw new DomainError(isValid);
+    const errorMessage = validateRegex(fullName, 'fullName');
+    if (errorMessage) throw new DomainError(errorMessage);
   }
 
   static validatePassword(password: string) {

@@ -1,15 +1,16 @@
-import { UserModule } from './modules/user/user.module';
-import { LoggerModule } from './core/logger/logger.module';
-import { HealthCheckModule } from './modules/healthcheck/healthcheck.module';
-import { AuthModule } from './modules/auth/auth.module';
-import { RepositoriesModule } from './shared/infrastructure/repositories/repositories.module';
-import { TypeOrmTransactionModule } from './shared/infrastructure/transactional/typeorm/typeorm-transaction.module';
+import { LoggerModule } from './shared/infrastructure/logger/logger.module';
+import { DatabaseModule } from './shared/infrastructure/database/database.module';
+import { TransactionsModule } from './shared/infrastructure/transactions/transactions.module';
+import { HealthModule } from './modules/health';
+import { UserModule } from './modules/user';
+import { AuthModule } from './modules/auth';
 
+// Platform modules first, then feature modules (each one registers its own providers)
 export const APP_MODULES = [
   LoggerModule,
-  HealthCheckModule,
+  DatabaseModule,
+  TransactionsModule,
+  HealthModule,
   UserModule,
   AuthModule,
-  RepositoriesModule,
-  TypeOrmTransactionModule,
 ];

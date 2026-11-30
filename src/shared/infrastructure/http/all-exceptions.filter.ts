@@ -1,11 +1,3 @@
-import { ApplicationError } from '@/src/utils/errors/application.error';
-import {
-  DatabaseError,
-  ForeignKeyConstraintError,
-  InvalidDataError,
-  UniqueConstraintError,
-} from '@/src/utils/errors/database.error';
-import { DomainError } from '@/src/utils/errors/domain.error';
 import {
   ExceptionFilter,
   Catch,
@@ -15,12 +7,25 @@ import {
   Logger,
 } from '@nestjs/common';
 import { FastifyReply, FastifyRequest } from 'fastify';
+import { QueryFailedError } from 'typeorm';
+import { DomainError } from '@/src/shared/domain/domain.error';
+import { ApplicationError, NotFoundError } from '@/src/shared/application/errors';
+import {
+  DatabaseError,
+  ForeignKeyConstraintError,
+  InvalidDataError,
+  UniqueConstraintError,
+} from '@/src/shared/infrastructure/database/errors/database.errors';
+import { mapQueryFailedError } from '@/src/shared/infrastructure/database/errors/query-failed-error.mapper';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
-  catch(exception: unknown, host: ArgumentsHost) {
+  catch(caught: unknown, host: ArgumentsHost) {
+    // Raw ORM errors become known DatabaseErrors here, once, instead of in every repository
+    const exception =
+      caught instanceof QueryFailedError ? mapQueryFailedError(caught as QueryFailedError) : caught;
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<FastifyReply>();
     const request = ctx.getRequest<FastifyRequest>();
@@ -42,7 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // 2. MANEJO DE ERRORES DE APLICACIÓN (Casos de Uso)
     // ------------------------------------------------------------------
     else if (exception instanceof ApplicationError) {
-      status = HttpStatus.BAD_REQUEST;
+      status = exception instanceof NotFoundError ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
       message = exception.message;
       errorName = exception.name;
     }

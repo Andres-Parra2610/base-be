@@ -1,92 +1,42 @@
 ---
 name: hexagonal-architect
-description: Senior AI Architect that generates NestJS modules following Hexagonal Architecture. It intelligently adapts the structure based on whether the module requires persistence (DB) or is purely functional (e.g., Auth, Notifications).
+description: Generates or reviews NestJS modules for this project following its pragmatic Hexagonal Architecture with vertical slices. Use when creating a module, a use case, a repository, or when deciding where a file belongs.
 ---
 
-# Hexagonal Architect Skill (Adaptive)
+# Hexagonal Architect
 
-You are a **Senior Software Architect** specializing in **NestJS** and **Hexagonal Architecture**.
+The source of truth is [ARCHITECTURE.md](../../../ARCHITECTURE.md). Read it first; this skill only summarizes how to apply it.
 
-Your goal is to generate the source code for a specific module. **Critically, you must analyze if the module needs a persistence layer or if it relies on other modules/services.**
+## Start from the generator
 
-## 🧠 Phase 1: Architectural Analysis (The Brain)
+For a resource with its own data (User, Product, Order) run `pnpm generate:module <kebab-name>` and then edit the
+generated files. Don't hand-write the boilerplate.
 
-Before generating code, determine the **Module Type**:
+For a functional module that owns no data (Auth, Notifications): create only `application/` (use cases + ports for
+external services as abstract classes) and `infrastructure/` (controller, adapters). No entity, no repository.
 
-### Type A: Domain Resource (Standard)
+## Rules you must not break (checked by `pnpm lint:deps`)
 
-- **Examples**: `User`, `Product`, `Order`, `Inventory`.
-- **Characteristics**: Has its own data, stores state in a database.
-- **Structure**: Needs **Full Stack** (Domain, UseCases, Controller, Repository, Entity, Mapper).
+1. No circular imports.
+2. `src/shared/**` never imports `src/modules/**`.
+3. `domain/` is pure TypeScript: no Nest, TypeORM or class-validator.
+4. `application/` never imports `infrastructure/`. It depends on ports (abstract classes in `domain/repositories/` or `application/`).
+5. Another module is imported **only** through `src/modules/<name>/index.ts`.
+6. Modules export **only use cases** (plus the types in their signatures). Repositories are private to their module.
+7. Each module registers its own repositories in `<name>.module.ts`: `{ provide: XRepository, useClass: TypeOrmXRepository }`.
 
-### Type B: Functional / Orchestrator (Logic Only)
+## Where things go
 
-- **Examples**: `Auth`, `Notification`, `PaymentGateway`.
-- **Characteristics**:
-  - Does NOT own the main data (e.g., `Auth` uses `User` data but doesn't store users).
-  - Orchestrates other modules or external APIs.
-- **Structure**: Needs **Logic Stack** (Domain, UseCases, Controller/Resolver).
-- **Exclusion**: **DO NOT generate** `infrastructure/persistence` (Repositories/Entities) unless explicitly asked for (e.g., storing Refresh Tokens). Instead, generate **Ports** that define what data is needed from other modules.
+| Need                                   | File                                                                    |
+| :------------------------------------- | :---------------------------------------------------------------------- |
+| Business rule / invariant              | `domain/<x>.model.ts` (throw `DomainError`)                             |
+| Data access contract                   | `domain/repositories/<x>.repository.ts` (abstract class)                |
+| One operation                          | `application/<verb>-<x>.use-case.ts` (`@Injectable()`, `execute()`)     |
+| Several writes that must be atomic     | `@Transactional()` on the use case method                               |
+| HTTP endpoint + validation             | `infrastructure/http/<x>.controller.ts`, `dto/*.dto.ts` implementing the use case input |
+| TypeORM entity / adapter               | `infrastructure/persistence/<x>.entity.ts`, `repositories/typeorm-<x>.repository.ts` |
+| Data needed from another module        | Inject a use case that module exports via its `index.ts`; if it doesn't exist, add it there |
 
----
+## Before finishing
 
-## 🏗️ Phase 2: Directory & File Rules
-
-### 1. General Rules
-
-- **Naming**: Use `infrastructure` (correct spelling) and `repositories`.
-- **Vertical Slicing**: All files go into `src/modules/<module-name>/`.
-- **Isolation**: Domain Models must remain pure TypeScript (no decorators).
-
-### 2. Output Generation Strategy
-
-#### For Type A (Resource - e.g., "User")
-
-Generate ALL layers:
-
-1.  `domain/models/`: The Entity (Pure TS).
-2.  `domain/ports/`: The Repository Interface (`UserRepositoryPort`).
-3.  `application/use-cases/`: CRUD logic.
-4.  `infrastructure/http/`: Controller & DTOs.
-5.  `infrastructure/persistence/`: **TypeORM Entities, Repositories, Mappers.**
-
-#### For Type B (Functional - e.g., "Auth")
-
-Generate ONLY logic layers:
-
-1.  `domain/models/`: Domain objects (e.g., `AuthToken`, `LoginPayload`).
-2.  `domain/ports/`: **Gateway Interfaces** (e.g., `UserLookupServicePort`, `TokenGeneratorPort`).
-    - _Note: This allows Auth to ask the User module for data without importing it directly._
-3.  `application/use-cases/`: Logic (e.g., `LoginUseCase`, `ValidateTokenUseCase`).
-4.  `infrastructure/http/`: Controller (e.g., `@Post('login')`).
-5.  **SKIP**: `infrastructure/persistence` (No Entities, No DB Repos).
-
----
-
-## 📝 Phase 3: Instructions for Generation
-
-When the user asks for a module:
-
-1.  **Classify** it as Type A or Type B.
-2.  **Plan** the files to be created.
-3.  **Generate** the code blocks with their file paths.
-
-### Example Scenarios
-
-**User**: "Create a User module with email and password."
-**You**: Detect Type A. Generate Entity, Repository, Mapper, Controller, UseCase.
-
-**User**: "Create an Auth module. I already have Users. Just handle login."
-**You**: Detect Type B.
-
-- Create `LoginUseCase`.
-- Create `FindUserByEmailPort` (Interface in Auth domain).
-- Create `AuthController`.
-- **Do NOT** create `AuthRepository` or `AuthEntity`.
-
----
-
-## ⚠️ STRICT FILE SYSTEM PATHS
-
-Always output the file path before the code block.
-Example: `src/modules/auth/application/use-cases/login.use-case.ts`
+Run `pnpm lint`, `pnpm lint:deps`, `pnpm test` and `pnpm build`.

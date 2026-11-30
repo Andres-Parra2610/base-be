@@ -3,7 +3,7 @@
 # Usage: docker compose up --build
 # Migrations are NEVER automatic. Run them by hand:
 #   docker compose run --rm backend node node_modules/typeorm/cli.js migration:run \
-#     -d dist/shared/infrastructure/persistent/typeorm/database.providers.js
+#     -d dist/shared/infrastructure/database/data-source.js
 services:
   backend:
     build:
@@ -23,7 +23,7 @@ services:
         condition: service_healthy
 
   db:
-    image: postgis/postgis:17-3.5-alpine
+    image: postgres:17-alpine
     volumes:
       - prod-db-data:/var/lib/postgresql/data
     environment:

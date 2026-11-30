@@ -1,12 +1,12 @@
 import '@fastify/cookie';
 import { Body, Controller, Post, Headers as HeadersDec, Res, Req } from '@nestjs/common';
-import { LoginAuthDto } from './dto/create-auth.dto';
-import { LoginUseCase } from '../../application/use-cases/login.usecase';
+import { LoginDto } from './dto/login.dto';
+import { LoginUseCase } from '../../application/login.use-case';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { env } from '@/src/config/env';
 
-import { RefreshTokenUseCase } from '../../application/use-cases/refresh-token.usecase';
-import { Public } from '@/src/core/decorators/public.decorator';
+import { RefreshTokenUseCase } from '../../application/refresh-token.use-case';
+import { Public } from '@/src/shared/infrastructure/http/public.decorator';
 
 @Controller('auth')
 export class AuthController {
@@ -18,7 +18,7 @@ export class AuthController {
   @Public()
   @Post('login')
   async login(
-    @Body() dto: LoginAuthDto,
+    @Body() dto: LoginDto,
     @HeadersDec('x-device') device: string,
     @Res({ passthrough: true }) res: FastifyReply,
   ) {

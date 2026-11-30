@@ -1,10 +1,10 @@
-import { FilterOperator, QueryDto } from '@/src/utils/dto/pagination.dto';
+import { FilterOperator, PageQuery } from '@/src/shared/domain/pagination';
 import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 export class TypeOrmQueryHelper {
   static applyRequest<T extends ObjectLiteral>(
     queryBuilder: SelectQueryBuilder<T>,
-    queryDto: QueryDto,
+    queryDto: PageQuery,
     allowedFilterFields: string[] = [],
     allowedSortFields: string[] = [],
   ): SelectQueryBuilder<T> {
@@ -77,12 +77,10 @@ export class TypeOrmQueryHelper {
       queryBuilder.orderBy(sortPath, queryDto.order || 'ASC');
     }
 
-    // 3. PAGINACIÓN
-    // Aquí confiamos en que el Repositorio ya nos mandó valores por defecto (1 y 10)
-    // Pero mantenemos el check de seguridad
-    if (queryDto.page && queryDto.limit) {
-      const skip = (queryDto.page - 1) * queryDto.limit;
-      queryBuilder.skip(skip).take(queryDto.limit);
+    // 3. PAGINACIÓN: limit alone means page 1
+    if (queryDto.limit) {
+      const page = queryDto.page ?? 1;
+      queryBuilder.skip((page - 1) * queryDto.limit).take(queryDto.limit);
     }
 
     return queryBuilder;

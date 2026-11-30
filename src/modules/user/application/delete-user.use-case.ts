@@ -1,17 +1,16 @@
-import { ApplicationError } from '@/src/utils/errors/application.error';
-import { IUserRepository } from '../../domain/ports/user-repository.port';
+import { Injectable } from '@nestjs/common';
+import { UserRepository } from '../domain/repositories/user.repository';
+import { FindUserByIdUseCase } from './find-user-by-id.use-case';
 
-export interface DeleteUserResponse {
-  id: string;
-  message: string;
-}
-
+@Injectable()
 export class DeleteUserUseCase {
-  constructor(private readonly userRepository: IUserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly findUserById: FindUserByIdUseCase,
+  ) {}
 
-  async execute(id: string): Promise<DeleteUserResponse> {
-    const user = await this.userRepository.findById(id);
-    if (!user) throw new ApplicationError('Usuario no encontrado');
+  async execute(id: string): Promise<{ id: string; message: string }> {
+    await this.findUserById.execute(id); // throws NotFoundError
     await this.userRepository.delete(id);
     return { id, message: 'Usuario eliminado correctamente' };
   }

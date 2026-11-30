@@ -1,4 +1,4 @@
-import { BaseEntity } from '@/src/shared/infrastructure/persistent/typeorm/entity/base-entity';
+import { BaseEntity } from '@/src/shared/infrastructure/database/base.entity';
 import { Column, Entity, Index, Unique } from 'typeorm';
 
 @Entity({ name: 'users' })

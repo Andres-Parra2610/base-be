@@ -1,19 +1,8 @@
 import { IsOptional, IsInt, Min, IsString, IsEnum, IsArray, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
+import { FilterOperator, FilterRule, PageQuery } from '@/src/shared/domain/pagination';
 
-export enum FilterOperator {
-  EQ = 'eq',
-  LIKE = 'like',
-  GT = 'gt',
-  LT = 'lt',
-  IN = 'in',
-  GTE = 'gte',
-  LTE = 'lte',
-  IS_NULL = 'is_null',
-  IS_NOT_NULL = 'is_not_null',
-}
-
-export class FilterRule {
+export class FilterRuleDto implements FilterRule {
   @IsString()
   field: string;
 
@@ -24,7 +13,7 @@ export class FilterRule {
   value?: unknown;
 }
 
-export class QueryDto {
+export class QueryDto implements PageQuery {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -48,6 +37,6 @@ export class QueryDto {
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => FilterRule)
-  filters?: FilterRule[];
+  @Type(() => FilterRuleDto)
+  filters?: FilterRuleDto[];
 }

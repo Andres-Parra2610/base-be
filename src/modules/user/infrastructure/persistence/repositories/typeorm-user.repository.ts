@@ -1,20 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { Repository } from 'typeorm';
-import { UserEntity } from '../entities/user.entity';
-import {
-  IFindUserByEmailOptions,
-  IUserRepository,
-} from '../../../domain/ports/user-repository.port';
-import { UserModel } from '../../../domain/models/user.model';
-import { UserMapper } from '../mappers/user.mapper';
-import { HandleDbErrors } from '@/src/core/decorators/errors/db-errors.decortator';
-import { TypeOrmQueryHelper } from '@/src/shared/infrastructure/persistent/typeorm/filter/typeorm-query-filter';
-import { QueryDto } from '@/src/utils/dto/pagination.dto';
-import { PaginationResponse } from '@/src/shared/infrastructure/types/pagination.type';
-import { DbTransactionContext } from '@/src/shared/infrastructure/transactional/typeorm/transaction-context';
+import { Page, PageQuery } from '@/src/shared/domain/pagination';
+import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
+import { TypeOrmQueryHelper } from '@/src/shared/infrastructure/database/typeorm-query.helper';
+import { UserModel } from '../../../domain/user.model';
+import { FindUserOptions, UserRepository } from '../../../domain/repositories/user.repository';
+import { UserEntity } from '../user.entity';
+
+const ALLOWED_FILTERS = ['fullName', 'email'];
+const ALLOWED_SORT = ['createdAt', 'fullName'];
 
 @Injectable()
-export class UserRepository implements IUserRepository {
+export class TypeOrmUserRepository implements UserRepository {
   constructor(private readonly transactionContext: DbTransactionContext) {}
 
   // Resolved per call so queries join the active @Transactional transaction, if any
@@ -22,58 +19,53 @@ export class UserRepository implements IUserRepository {
     return this.transactionContext.getEntityManager().getRepository(UserEntity);
   }
 
-  @HandleDbErrors()
   async create(user: UserModel): Promise<UserModel> {
-    const persistenceModel = UserMapper.toPersistence(user);
-    const savedEntity = await this.repository.save(persistenceModel);
-    return UserMapper.toDomain(savedEntity);
+    return this.toDomain(await this.repository.save(this.toEntity(user)));
   }
 
-  @HandleDbErrors()
-  async findAll(queryDto: QueryDto): Promise<PaginationResponse<UserModel>> {
-    const qb = this.repository.createQueryBuilder('user');
+  async update(user: UserModel): Promise<UserModel> {
+    return this.toDomain(await this.repository.save(this.toEntity(user)));
+  }
 
-    const allowedFilters = ['fullName', 'email'];
-    const allowedSort = ['createdAt', 'fullName'];
+  async delete(id: string): Promise<void> {
+    await this.repository.softDelete(id);
+  }
 
-    const queryBuilder = TypeOrmQueryHelper.applyRequest(qb, queryDto, allowedFilters, allowedSort);
+  async findById(id: string): Promise<UserModel | null> {
+    const entity = await this.repository.findOne({ where: { id } });
+    return entity && this.toDomain(entity);
+  }
 
+  async findByEmail(email: string, options?: FindUserOptions): Promise<UserModel | null> {
+    const entity = await this.repository.findOne({ where: { email } });
+    return entity && this.toDomain(entity, options);
+  }
+
+  async findAll(query: PageQuery): Promise<Page<UserModel>> {
+    const queryBuilder = TypeOrmQueryHelper.applyRequest(
+      this.repository.createQueryBuilder('user'),
+      query,
+      ALLOWED_FILTERS,
+      ALLOWED_SORT,
+    );
     const [entities, total] = await queryBuilder.getManyAndCount();
     return {
-      data: entities.map((entity) => UserMapper.toDomain(entity)),
+      data: entities.map((entity) => this.toDomain(entity)),
       total,
-      page: queryDto.page,
-      limit: queryDto.limit,
+      page: query.page,
+      limit: query.limit,
     };
   }
 
-  @HandleDbErrors()
-  async findByEmail(email: string, options?: IFindUserByEmailOptions): Promise<UserModel | null> {
-    const entity = await this.repository.findOne({ where: { email } });
-    if (!entity) return null;
-    return UserMapper.toDomain(entity, options);
+  private toDomain(entity: UserEntity, options?: FindUserOptions): UserModel {
+    return new UserModel({
+      ...entity,
+      // The hash never leaves the repository unless explicitly asked for (login)
+      password: options?.withPassword ? entity.password : undefined,
+    });
   }
 
-  @HandleDbErrors()
-  async findById(id: string): Promise<UserModel | null> {
-    const entity = await this.repository.findOne({ where: { id } });
-    if (!entity) return null;
-    return UserMapper.toDomain(entity);
-  }
-
-  @HandleDbErrors()
-  async update(user: UserModel): Promise<UserModel> {
-    const persistenceModel = UserMapper.toPersistence(user);
-    const updatedEntity = await this.repository.save(persistenceModel);
-    return UserMapper.toDomain(updatedEntity);
-  }
-
-  @HandleDbErrors()
-  async delete(id: string, hard: boolean = false): Promise<void> {
-    if (hard) {
-      await this.repository.delete(id);
-    } else {
-      await this.repository.update(id, { deletedAt: new Date() });
-    }
+  private toEntity(user: UserModel): UserEntity {
+    return Object.assign(new UserEntity(), user);
   }
 }

@@ -1,8 +1,9 @@
-import { TokenPayload } from '../interfaces/token-paylaod';
+import { AuthUser } from '@/src/shared/domain/auth-user';
 
-export interface ITokenPort {
-  generateToken(payload: TokenPayload): string;
-  generateRefreshToken(payload: TokenPayload): string;
-  verifyToken(token: string): TokenPayload;
-  verifyRefreshToken(token: string): TokenPayload;
+// Port: an abstract class (not an interface) so it doubles as the Nest DI token
+export abstract class TokenService {
+  abstract generateToken(user: AuthUser): string;
+  abstract generateRefreshToken(user: AuthUser): string;
+  abstract verifyToken(token: string): AuthUser;
+  abstract verifyRefreshToken(token: string): AuthUser;
 }

@@ -1,13 +1,15 @@
-import { IUserRepository } from '../../domain/ports/user-repository.port';
-import { ApplicationError } from '@/src/utils/errors/application.error';
-import { UserModel } from '../../domain/models/user.model';
+import { Injectable } from '@nestjs/common';
+import { NotFoundError } from '@/src/shared/application/errors';
+import { UserModel } from '../domain/user.model';
+import { UserRepository } from '../domain/repositories/user.repository';
 
-export class FindOneUserUseCase {
-  constructor(private readonly userRepository: IUserRepository) {}
+@Injectable()
+export class FindUserByIdUseCase {
+  constructor(private readonly userRepository: UserRepository) {}
 
   async execute(id: string): Promise<UserModel> {
     const user = await this.userRepository.findById(id);
-    if (!user) throw new ApplicationError('Usuario no encontrado');
+    if (!user) throw new NotFoundError('Usuario no encontrado');
     return user;
   }
 }

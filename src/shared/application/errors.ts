@@ -1,10 +1,15 @@
-export class ApplicationError extends Error {
-  metadata: Record<string, unknown>;
-  timestamp: Date;
+// Errors thrown by use cases; the HTTP layer maps them to status codes (all-exceptions.filter.ts)
 
+export class ApplicationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ApplicationError';
-    this.timestamp = new Date();
+  }
+}
+
+export class NotFoundError extends ApplicationError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NotFoundError';
   }
 }

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { Transactional } from '@/src/core/decorators/transactional.decorator';
-import { TransactionalExecutor } from '@/src/shared/infrastructure/transactional/typeorm/transactional-executor';
-import { DbTransactionService } from '@/src/shared/infrastructure/transactional/typeorm/transaction.service';
+import { Transactional } from '@/src/shared/application/transactional.decorator';
+import { TransactionalExecutor } from '@/src/shared/infrastructure/transactions/transactional-executor';
+import { DbTransactionService } from '@/src/shared/infrastructure/transactions/transaction.service';
 
 @Injectable()
 class FakeUseCase {

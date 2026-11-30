@@ -1,13 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { Transactional } from '@/src/core/decorators/transactional.decorator';
-import { DatabaseModule } from '@/src/shared/infrastructure/persistent/typeorm/database.module';
-import { RepositoriesModule } from '@/src/shared/infrastructure/repositories/repositories.module';
-import { TypeOrmTransactionModule } from '@/src/shared/infrastructure/transactional/typeorm/typeorm-transaction.module';
-import { IUserRepository } from '@/src/modules/user/domain/ports/user-repository.port';
-import { UserModel } from '@/src/modules/user/domain/models/user.model';
-import { generateUuidV4 } from '@/src/utils/uuid/generate-uuid';
+import { Transactional } from '@/src/shared/application/transactional.decorator';
+import { DatabaseModule } from '@/src/shared/infrastructure/database/database.module';
+import { TransactionsModule } from '@/src/shared/infrastructure/transactions/transactions.module';
+import { UserRepository } from '@/src/modules/user/domain/repositories/user.repository';
+import { TypeOrmUserRepository } from '@/src/modules/user/infrastructure/persistence/repositories/typeorm-user.repository';
+import { UserModel } from '@/src/modules/user/domain/user.model';
+import { generateUuidV4 } from '@/src/shared/utils/generate-uuid';
 import { TestIntegrationUtils } from '../../utils/test-integration.utils';
 
 const buildUser = (fullName: string) =>
@@ -21,7 +21,7 @@ const buildUser = (fullName: string) =>
 // Plays the role of a use case doing several writes
 @Injectable()
 class UserWritesService {
-  constructor(@Inject('UserRepository') private readonly userRepository: IUserRepository) {}
+  constructor(private readonly userRepository: UserRepository) {}
 
   @Transactional()
   async createAndFail(user: UserModel) {
@@ -56,18 +56,19 @@ describe('@Transactional (integration)', () => {
   let moduleRef: TestingModule;
   let dataSource: DataSource;
   let service: UserWritesService;
-  let userRepository: IUserRepository;
+  let userRepository: UserRepository;
 
   beforeAll(async () => {
     moduleRef = await Test.createTestingModule({
-      imports: [DatabaseModule, TypeOrmTransactionModule, RepositoriesModule],
-      providers: [UserWritesService],
+      imports: [DatabaseModule, TransactionsModule],
+      // The repository is private to UserModule, so the test wires it directly
+      providers: [UserWritesService, { provide: UserRepository, useClass: TypeOrmUserRepository }],
     }).compile();
     await moduleRef.init(); // wraps @Transactional methods
 
     dataSource = moduleRef.get<DataSource>('DATA_SOURCE');
     service = moduleRef.get(UserWritesService);
-    userRepository = moduleRef.get<IUserRepository>('UserRepository');
+    userRepository = moduleRef.get(UserRepository);
   });
 
   beforeEach(() => TestIntegrationUtils.clearDatabase(dataSource));

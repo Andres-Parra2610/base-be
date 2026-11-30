@@ -1,20 +1,18 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Inject,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { FastifyRequest } from 'fastify';
-import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { ITokenPort } from '@/src/modules/auth/application/ports/token.port';
+import { ClsService } from 'nestjs-cls';
+import { AUTH_USER_CONTEXT_KEY } from '@/src/shared/domain/auth-user';
+import { IS_PUBLIC_KEY } from '@/src/shared/infrastructure/http/public.decorator';
+import { TokenService } from '../../application/token.service';
 
+/** Global guard (APP_GUARD): every route needs a valid token unless marked with @Public(). */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
-    @Inject('TokenService') private readonly tokenService: ITokenPort,
+    private readonly tokenService: TokenService,
     private readonly reflector: Reflector,
+    private readonly cls: ClsService,
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
@@ -22,23 +20,14 @@ export class AuthGuard implements CanActivate {
       context.getHandler(),
       context.getClass(),
     ]);
+    if (isPublic) return true;
 
-    if (isPublic) {
-      return true;
-    }
-
-    const request = context.switchToHttp().getRequest<FastifyRequest>();
-    const token = this.extractToken(request);
-
-    if (!token) {
-      throw new UnauthorizedException('Token not found');
-    }
+    const token = this.extractToken(context.switchToHttp().getRequest<FastifyRequest>());
+    if (!token) throw new UnauthorizedException('Token not found');
 
     try {
-      // We verify the access token specifically
-      const payload = this.tokenService.verifyToken(token);
-      // Attach user payload to request for downstream use
-      request['user'] = payload;
+      // Stored in the request context so any layer (e.g. audit columns) can read the current user
+      this.cls.set(AUTH_USER_CONTEXT_KEY, this.tokenService.verifyToken(token));
     } catch {
       throw new UnauthorizedException('Invalid token');
     }
@@ -46,13 +35,11 @@ export class AuthGuard implements CanActivate {
   }
 
   private extractToken(request: FastifyRequest): string | undefined {
-    // 1. Check Authorization Header (Standard for Mobile/API)
+    // 1. Authorization header (mobile / API clients)
     const [type, token] = request.headers.authorization?.split(' ') ?? [];
-    if (type === 'Bearer') {
-      return token;
-    }
+    if (type === 'Bearer') return token;
 
-    // 2. Check Cookie (Standard for Web)
+    // 2. Cookie (web)
     return request.cookies?.access_token;
   }
 }

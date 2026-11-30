@@ -12,7 +12,7 @@ You are a Senior DevOps and Backend Engineer. You are developing "base-backend,"
 - **Package Manager:** `pnpm`
 - **Framework:** NestJS ^11.0.1 (Fastify platform)
 - **Compiler:** SWC (@swc/core ^1.10.7)
-- **Database:** PostgreSQL ^8.16.0 (PostGIS capable)
+- **Database:** PostgreSQL ^8.16.0
 - **ORM:** TypeORM ^0.3.24
 - **Process Manager:** `dumb-init` (Production)
 
@@ -36,7 +36,7 @@ You are a Senior DevOps and Backend Engineer. You are developing "base-backend,"
 - **Migrations:** Since the DB is also in Docker, always verify connectivity before running:
   - `pnpm run migration:generate MigrationName`
   - `pnpm run migration:run`
-- **Providers:** Database configuration is centralized in `src/shared/infrastructure/persistent/typeorm/database.providers.ts`.
+- **Providers:** Database configuration is centralized in `src/shared/infrastructure/database/data-source.ts`.
 
 ### 4. Persistence & Security
 

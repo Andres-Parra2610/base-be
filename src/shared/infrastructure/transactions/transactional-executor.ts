@@ -1,8 +1,8 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
-import { DbTransactionService } from './transaction.service';
-import { TRANSACTIONAL_KEY } from '@/src/core/decorators/transactional.decorator';
-import { TransactionalOptions } from '@/src/core/decorators/transactional-options.type';
+import { DbTransactionService } from '@/src/shared/infrastructure/transactions/transaction.service';
+import { TRANSACTIONAL_KEY } from '@/src/shared/application/transactional.decorator';
+import { TransactionalOptions } from '@/src/shared/application/transactional-options.type';
 
 /**
  * Scans all providers in the application on bootstrap,

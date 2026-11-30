@@ -1,34 +1,30 @@
-import { ITokenPort } from '../../application/ports/token.port';
-import { TokenPayload } from '../../application/interfaces/token-paylaod';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { env } from '@/src/config/env';
-import { NODE_ENV } from '@/src/shared/types/node_env.type';
+import { NODE_ENV } from '@/src/config/node-env';
+import { AuthUser } from '@/src/shared/domain/auth-user';
+import { TokenService } from '../application/token.service';
 
 @Injectable()
-export class JwtTokenService implements ITokenPort {
+export class JwtTokenService implements TokenService {
   constructor(private readonly jwtService: JwtService) {}
 
-  generateToken(payload: TokenPayload): string {
-    return this.jwtService.sign(payload, {
+  generateToken(user: AuthUser): string {
+    return this.jwtService.sign(user, {
       expiresIn: env.NODE_ENV === NODE_ENV.DEVELOPMENT ? '7d' : '15m',
       secret: env.JWT_SECRET,
     });
   }
 
-  generateRefreshToken(payload: TokenPayload): string {
-    return this.jwtService.sign(payload, {
-      secret: env.JWT_REFRESH_TOKEN,
-    });
+  generateRefreshToken(user: AuthUser): string {
+    return this.jwtService.sign(user, { secret: env.JWT_REFRESH_TOKEN });
   }
 
-  verifyToken(token: string): TokenPayload {
-    return this.jwtService.verify(token);
+  verifyToken(token: string): AuthUser {
+    return this.jwtService.verify<AuthUser>(token);
   }
 
-  verifyRefreshToken(token: string): TokenPayload {
-    return this.jwtService.verify(token, {
-      secret: env.JWT_REFRESH_TOKEN,
-    });
+  verifyRefreshToken(token: string): AuthUser {
+    return this.jwtService.verify<AuthUser>(token, { secret: env.JWT_REFRESH_TOKEN });
   }
 }

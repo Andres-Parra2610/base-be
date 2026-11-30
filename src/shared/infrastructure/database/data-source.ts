@@ -1,11 +1,10 @@
 import { env } from '@/src/config/env';
 import { DataSource } from 'typeorm';
 import { join } from 'path';
-import { NODE_ENV } from '@/src/shared/types/node_env.type';
+import { NODE_ENV } from '@/src/config/node-env';
 
-// Resolves to 'src' (development) or 'dist' (production)
-// path: /src/shared/infrastructure/persistent/typeorm/
-const baseDir = join(__dirname, '../../../../');
+// Resolves to 'src' (development) or 'dist' (production); this file lives in <root>/shared/infrastructure/database/
+const baseDir = join(__dirname, '../../../');
 
 export const dataSource = new DataSource({
   type: 'postgres',

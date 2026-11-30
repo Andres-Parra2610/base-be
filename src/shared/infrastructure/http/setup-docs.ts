@@ -4,8 +4,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import { env } from '@/src/config/env';
-import { NODE_ENV } from '@/src/shared/types/node_env.type';
-import { safeEqual } from '@/src/utils/hashes/safe-equal';
+import { NODE_ENV } from '@/src/config/node-env';
+import { safeEqual } from '@/src/shared/utils/safe-equal';
 
 const DOCS_PATH = '/reference';
 

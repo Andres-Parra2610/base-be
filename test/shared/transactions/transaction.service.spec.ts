@@ -1,6 +1,6 @@
 import { DataSource, EntityManager, QueryRunner } from 'typeorm';
-import { DbTransactionService } from '@/src/shared/infrastructure/transactional/typeorm/transaction.service';
-import { DbTransactionContext } from '@/src/shared/infrastructure/transactional/typeorm/transaction-context';
+import { DbTransactionService } from '@/src/shared/infrastructure/transactions/transaction.service';
+import { DbTransactionContext } from '@/src/shared/infrastructure/transactions/transaction-context';
 
 // Minimal QueryRunner fake that tracks whether a transaction is open, like the real one
 function createQueryRunnerFake() {

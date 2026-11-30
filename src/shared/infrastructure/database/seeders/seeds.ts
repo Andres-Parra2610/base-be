@@ -1,4 +1,4 @@
-import { dataSource } from '../database.providers';
+import { dataSource } from '../data-source';
 import { citySeeder } from './city.seeder';
 import { stateSeeder } from './state.seeder';
 import { userSeeder } from './user.seeder';

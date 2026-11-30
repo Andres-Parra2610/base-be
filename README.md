@@ -23,7 +23,7 @@ This project is architected with **Hexagonal Architecture (Ports and Adapters)**
 - **Framework**: [NestJS 11](https://nestjs.com/)
 - **HTTP Adapter**: [Fastify](https://www.fastify.io/) (High performance)
 - **Language**: TypeScript
-- **Database**: PostgreSQL 17 + PostGIS
+- **Database**: PostgreSQL 17
 - **ORM**: [TypeORM](https://typeorm.io/)
 - **Compiler**: [SWC](https://swc.rs/) (Speedy Web Compiler for fast builds)
 - **Containerization**: Docker & Docker Compose
@@ -31,24 +31,21 @@ This project is architected with **Hexagonal Architecture (Ports and Adapters)**
 
 ## 🏗 Architecture
 
-This project follows **Hexagonal Architecture** combined with **Vertical Slicing**.
-
-### Directory Structure
+Pragmatic **Hexagonal Architecture** organized by **Vertical Slices**. Full rules and conventions: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ```text
 src/
-├── modules/                # Vertical Slices (Feature Modules)
-│   └── [feature-name]/     # E.g., 'user', 'product'
-│       ├── application/    # Use Cases & Interfaces
-│       ├── domain/         # Models, Ports, Exceptions (Pure Business Logic)
-│       └── infrastucture/  # Adapters (HTTP Controllers, Repositories, Entities)
-├── shared/                 # Shared Kernel (Common Logic & Config)
-└── main.ts                 # Entry Point
+├── shared/                 # Kernel used by every module (never imports modules/)
+│   ├── domain/ · application/ · utils/
+│   └── infrastructure/     # database, transactions, http, logger
+└── modules/<feature>/      # One vertical slice
+    ├── index.ts            # Public API (the only file other modules import)
+    ├── domain/             # Model + repository ports (pure TS)
+    ├── application/        # One use case per class
+    └── infrastructure/     # Controller/DTOs + TypeORM entity/repositories
 ```
 
-- **Domain**: The heart of the application. Contains business logic and is independent of frameworks or databases.
-- **Application**: Orchestrates the domain to perform specific user actions (Use Cases).
-- **Infrastructure**: Connects the application to the outside world (DB, HTTP, External APIs).
+Architecture rules (no cycles, layer direction, modules only through `index.ts`) are enforced by `pnpm lint:deps`.
 
 ## 🛠 Prerequisites
 
@@ -73,7 +70,7 @@ src/
     - The API will be available at: `http://localhost:3000/api/v1`
     - API docs: `http://localhost:3000/reference`
     - Debugger: `localhost:9229` (VSCode → "Attach to docker")
-    - Postgres (PostGIS): `localhost:5433` (dev) and `localhost:5434` (tests)
+    - Postgres: `localhost:5433` (dev) and `localhost:5434` (tests)
 
     All ports are bound to `127.0.0.1` only.
 
@@ -104,14 +101,14 @@ The production image ships compiled migrations. Migrations are **never** run aut
 
 ```bash
 docker run --rm --env-file .env <image> node node_modules/typeorm/cli.js migration:run \
-  -d dist/shared/infrastructure/persistent/typeorm/database.providers.js
+  -d dist/shared/infrastructure/database/data-source.js
 ```
 
 With `compose.yml` (prod image running locally):
 
 ```bash
 docker compose run --rm backend node node_modules/typeorm/cli.js migration:run \
-  -d dist/shared/infrastructure/persistent/typeorm/database.providers.js
+  -d dist/shared/infrastructure/database/data-source.js
 ```
 
 ### Revert Migrations
@@ -147,14 +144,7 @@ pnpm run generate:module <module-name>
 # Example: pnpm run generate:module product-category
 ```
 
-This will create:
-
-- `src/modules/product-category/`
-- Full directory structure (Domain, Application, Infrastructure)
-- CRUD Use Cases & Interfaces
-- Controllers & DTOs
-- Repository & Entities
-- Module definition
+It creates a **working CRUD slice** (model, repository port + TypeORM adapter, use cases, controller, DTOs, module and `index.ts`) and registers it in `src/modules.ts`. See [ARCHITECTURE.md](ARCHITECTURE.md#adding-a-feature) for the next steps.
 
 ## 🧪 Testing
 
@@ -173,6 +163,9 @@ pnpm run test:e2e
 
 # Integration tests (needs base-db-test from compose.local.yml)
 pnpm run test:int
+
+# Architecture rules (cycles, layers, module boundaries)
+pnpm run lint:deps
 ```
 
 ## 📝 Code Style
