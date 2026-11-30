@@ -12,6 +12,7 @@ WORKDIR $DIR
 FROM base AS build
 COPY package.json .
 COPY pnpm-lock.yaml .
+COPY pnpm-workspace.yaml .
 
 RUN pnpm install --frozen-lockfile
 

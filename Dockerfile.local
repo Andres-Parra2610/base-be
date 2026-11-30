@@ -13,6 +13,7 @@ FROM base AS build
 ENV NODE_ENV=development
 COPY package.json .
 COPY pnpm-lock.yaml .
+COPY pnpm-workspace.yaml .
 
 RUN pnpm install
 
