@@ -32,7 +32,7 @@ module.exports = {
       comment: 'No Nest, ORM or validation libraries inside the domain.',
       severity: 'error',
       from: { path: '^src/(modules/[^/]+|shared)/domain/' },
-      to: { path: 'node_modules/(@nestjs|typeorm|class-validator|class-transformer)/' },
+      to: { path: 'node_modules/(@nestjs|typeorm|class-validator|class-transformer|firebase-admin|@google-cloud)/' },
     },
     {
       name: 'application-not-to-infrastructure',

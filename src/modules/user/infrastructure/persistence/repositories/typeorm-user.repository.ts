@@ -27,11 +27,15 @@ export class TypeOrmUserRepository implements UserRepository {
   }
 
   async create(user: UserModel): Promise<UserModel> {
-    return this.toDomain(await this.repository.save(this.toEntity(user)));
+    // insert, not save: save is an upsert and would overwrite an existing id
+    const entity = this.toEntity(user);
+    await this.repository.insert(entity);
+    return this.toDomain(entity);
   }
 
   async update(user: UserModel): Promise<UserModel> {
-    return this.toDomain(await this.repository.save(this.toEntity(user)));
+    // deletedAt is left out so a user deleted meanwhile is not brought back
+    return this.toDomain(await this.repository.save(this.toEntity(user, { deletedAt: undefined })));
   }
 
   async delete(id: string): Promise<void> {
@@ -65,7 +69,7 @@ export class TypeOrmUserRepository implements UserRepository {
     });
   }
 
-  private toEntity(user: UserModel): UserEntity {
-    return Object.assign(new UserEntity(), user);
+  private toEntity(user: UserModel, overrides: Partial<UserEntity> = {}): UserEntity {
+    return Object.assign(new UserEntity(), user, overrides);
   }
 }

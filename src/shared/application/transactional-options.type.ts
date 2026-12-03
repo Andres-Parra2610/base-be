@@ -6,8 +6,13 @@ import { IsolationLevel } from 'typeorm/driver/types/IsolationLevel';
  */
 export type TransactionPropagation = 'REQUIRED' | 'REQUIRES_NEW';
 
+/** Which database the transaction runs on. They can't share one transaction */
+export type TransactionStore = 'postgres' | 'firestore';
+
 export interface TransactionalOptions {
+  /** Default: postgres */
+  store?: TransactionStore;
   propagation?: TransactionPropagation;
-  /** Only applies when a new transaction is opened. Default: READ COMMITTED */
+  /** Postgres only, when a new transaction is opened. Default: READ COMMITTED */
   isolationLevel?: IsolationLevel;
 }

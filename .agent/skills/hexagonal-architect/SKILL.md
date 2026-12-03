@@ -35,6 +35,7 @@ external services as abstract classes) and `infrastructure/` (controller, adapte
 | Several writes that must be atomic     | `@Transactional()` on the use case method                               |
 | HTTP endpoint + validation             | `infrastructure/http/<x>.controller.ts`, `dto/*.dto.ts` implementing the use case input |
 | TypeORM entity / adapter               | `infrastructure/persistence/<x>.entity.ts`, `repositories/typeorm-<x>.repository.ts` |
+| Firestore adapter                      | `infrastructure/persistence/repositories/firestore-<x>.repository.ts` (copy `firestore-user.repository.ts`; read "Storage" in ARCHITECTURE.md) |
 | Data needed from another module        | Inject a use case that module exports via its `index.ts`; if it doesn't exist, add it there |
 
 ## Before finishing

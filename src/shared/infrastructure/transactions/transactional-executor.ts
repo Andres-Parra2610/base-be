@@ -1,6 +1,7 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner, Reflector } from '@nestjs/core';
 import { DbTransactionService } from '@/src/shared/infrastructure/transactions/transaction.service';
+import { FirestoreTransactionService } from '@/src/shared/infrastructure/firestore/firestore-transaction.service';
 import { TRANSACTIONAL_KEY } from '@/src/shared/application/transactional.decorator';
 import { TransactionalOptions } from '@/src/shared/application/transactional-options.type';
 
@@ -16,7 +17,8 @@ export class TransactionalExecutor implements OnApplicationBootstrap {
     private readonly discovery: DiscoveryService,
     private readonly scanner: MetadataScanner,
     private readonly reflector: Reflector,
-    private readonly transactionService: DbTransactionService,
+    private readonly dbTransactionService: DbTransactionService,
+    private readonly firestoreTransactionService: FirestoreTransactionService,
   ) {}
   onApplicationBootstrap() {
     this.applyTransactionalWrappers();
@@ -41,9 +43,14 @@ export class TransactionalExecutor implements OnApplicationBootstrap {
         );
         if (!options) continue;
 
+        const transactionService =
+          options.store === 'firestore'
+            ? this.firestoreTransactionService
+            : this.dbTransactionService;
+
         // Replaces the method on the instance: callers that grabbed the method before bootstrap bypass it
         instance[methodName] = (...args: unknown[]) =>
-          this.transactionService.executeInTransaction(
+          transactionService.executeInTransaction(
             // Promise.resolve keeps it working if the wrapped method is not async
             () => Promise.resolve(originalMethod.apply(instance, args) as unknown),
             options,

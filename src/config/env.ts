@@ -17,6 +17,8 @@ interface Envs {
   DATABASE_SSL: boolean;
   DOCS_USER?: string;
   DOCS_PASSWORD?: string;
+  FIREBASE_PROJECT_ID: string;
+  FIRESTORE_DATABASE_ID: string;
 }
 const envSchema = joi
   .object<Envs>({
@@ -35,6 +37,8 @@ const envSchema = joi
       .default(joi.ref('NODE_ENV', { adjust: (nodeEnv) => nodeEnv === 'production' })),
     DOCS_USER: joi.string().optional(),
     DOCS_PASSWORD: joi.string().min(12).optional(),
+    FIREBASE_PROJECT_ID: joi.string().required(),
+    FIRESTORE_DATABASE_ID: joi.string().default('(default)'),
     LOGGER_LEVEL: joi
       .string()
       .optional()

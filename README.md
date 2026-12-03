@@ -71,8 +71,20 @@ Architecture rules (no cycles, layer direction, modules only through `index.ts`)
     - API docs: `http://localhost:3000/reference`
     - Debugger: `localhost:9229` (VSCode → "Attach to docker")
     - Postgres: `localhost:5433` (dev) and `localhost:5434` (tests)
+    - Firestore emulator: `localhost:8080` (in memory, used by dev and tests)
 
     All ports are bound to `127.0.0.1` only.
+
+## 🔥 Firestore
+
+Firestore is a second storage option next to Postgres (see "Storage" in [ARCHITECTURE.md](ARCHITECTURE.md)).
+
+| Variable                         | Meaning                                                                                                                                         |
+| :------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FIREBASE_PROJECT_ID`            | Firebase/GCP project. A `demo-*` id never touches a real project                                                                                |
+| `FIRESTORE_DATABASE_ID`          | Optional, default `(default)`                                                                                                                   |
+| `FIRESTORE_EMULATOR_HOST`        | Local only: points the SDK to the emulator instead of the cloud                                                                                 |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Local only, to use a real project: path to a service account key kept outside the repo. On GCP (Cloud Run, Functions) credentials are automatic |
 
 ## 🗄 Database & Migrations
 
@@ -161,7 +173,8 @@ pnpm run test:cov
 # E2E Tests
 pnpm run test:e2e
 
-# Integration tests (needs base-db-test from compose.local.yml)
+# Integration tests (needs base-db-test and firestore-emulator from compose.local.yml)
+docker compose -f compose.local.yml up -d base-db-test firestore-emulator
 pnpm run test:int
 
 # Architecture rules (cycles, layers, module boundaries)
@@ -184,13 +197,13 @@ pnpm run format
 
 One multi-stage `Dockerfile` with these targets:
 
-| Target | Used by              | Content                                          |
-| :----- | :------------------- | :----------------------------------------------- |
-| `dev`  | `compose.local.yml`  | All deps, `src` bind-mounted, hot reload, debug  |
+| Target | Used by               | Content                                         |
+| :----- | :-------------------- | :---------------------------------------------- |
+| `dev`  | `compose.local.yml`   | All deps, `src` bind-mounted, hot reload, debug |
 | `prod` | `compose.yml`, deploy | `dist` + prod deps, runs as `node`, healthcheck |
 
 - `docker build --target prod -t base-be .` builds the deployable image. It only needs env vars (see `.env.template`).
-- `docker compose up --build` runs the **prod image locally** with its own DB. Migrations are not run automatically (see *Run Migrations in Production*).
+- `docker compose up --build` runs the **prod image locally** with its own DB. Migrations are not run automatically (see _Run Migrations in Production_).
 - API docs in production are disabled unless `DOCS_USER` and `DOCS_PASSWORD` are set (then protected by Basic Auth).
 - The pnpm version is pinned by `packageManager` in `package.json`.
 
@@ -201,5 +214,5 @@ One multi-stage `Dockerfile` with these targets:
 | **Start Dev**    | `docker compose -f compose.local.yml up`         |
 | **Rebuild**      | `docker compose -f compose.local.yml up --build` |
 | **Stop**         | `docker compose -f compose.local.yml down`       |
-| **Shell Access** | `docker exec -it base-be sh`                |
-| **View Logs**    | `docker logs -f base-be`                    |
+| **Shell Access** | `docker exec -it base-be sh`                     |
+| **View Logs**    | `docker logs -f base-be`                         |

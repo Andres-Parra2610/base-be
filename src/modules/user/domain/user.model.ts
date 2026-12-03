@@ -16,11 +16,12 @@ export class UserModel extends BaseModel<UserModelParams> {
   constructor(params: UserModelParams) {
     super(params);
 
-    this.validateEmail(params.email);
+    const email = UserModel.normalizeEmail(params.email);
+    this.validateEmail(email);
     this.validateFullName(params.fullName);
 
     this.fullName = params.fullName;
-    this.email = params.email;
+    this.email = email;
     this.password = params.password;
   }
 
@@ -32,6 +33,11 @@ export class UserModel extends BaseModel<UserModelParams> {
   private validateFullName(fullName: string) {
     const errorMessage = validateRegex(fullName, 'fullName');
     if (errorMessage) throw new DomainError(errorMessage);
+  }
+
+  /** Emails are case-insensitive: always stored and searched in this form */
+  static normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
   }
 
   static validatePassword(password: string) {

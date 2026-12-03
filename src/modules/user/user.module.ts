@@ -12,7 +12,8 @@ import { FindUsersUseCase } from './application/find-users.use-case';
 @Module({
   controllers: [UserController],
   providers: [
-    // Repositories are private to this module: never exported
+    // Repositories are private to this module: never exported.
+    // Where users are stored is decided here. For Firestore: useClass: FirestoreUserRepository
     { provide: UserRepository, useClass: TypeOrmUserRepository },
     CreateUserUseCase,
     UpdateUserUseCase,

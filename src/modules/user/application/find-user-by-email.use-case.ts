@@ -7,6 +7,6 @@ export class FindUserByEmailUseCase {
   constructor(private readonly userRepository: UserRepository) {}
 
   execute(email: string, options?: FindUserOptions): Promise<UserModel | null> {
-    return this.userRepository.findByEmail(email, options);
+    return this.userRepository.findByEmail(UserModel.normalizeEmail(email), options);
   }
 }

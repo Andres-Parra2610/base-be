@@ -8,7 +8,8 @@ export const TRANSACTIONAL_KEY = Symbol('TRANSACTIONAL_METHOD');
  * Works on methods of singleton providers (e.g. use cases); TransactionalExecutor wraps them on bootstrap.
  *
  * @example
- * @Transactional()
+ * @Transactional()                        // Postgres
+ * @Transactional({ store: 'firestore' })  // Firestore (see FirestoreTransactionService for its rules)
  * @Transactional({ propagation: 'REQUIRES_NEW', isolationLevel: 'SERIALIZABLE' })
  */
 export function Transactional(options: TransactionalOptions = {}): MethodDecorator {

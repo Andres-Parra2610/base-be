@@ -11,6 +11,7 @@ services:
       # Inside the compose network the DB is reached by service name
       - DATABASE_HOST=base-db
       - DATABASE_PORT=5432
+      - FIRESTORE_EMULATOR_HOST=firestore-emulator:8080
     volumes:
       - ./src:/usr/src/app/src
     ports:
@@ -19,6 +20,8 @@ services:
     depends_on:
       base-db:
         condition: service_healthy
+      firestore-emulator:
+        condition: service_started
 
   #================= Database =================
 
@@ -50,6 +53,15 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=base_test
+
+  #================= Firestore =================
+
+  # Local Firestore (data lives in memory, lost on restart). Used by the app and by pnpm test:int
+  firestore-emulator:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: gcloud emulators firestore start --host-port=0.0.0.0:8080
+    ports:
+      - 127.0.0.1:8080:8080
 
 volumes:
   base-db-data:
